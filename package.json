@@ -8,7 +8,7 @@
     "start": "node server/src/index.js",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "check": "node --check server/src/index.js && node --check scripts/dev.js && node --check scripts/start.js",
+    "check": "node --check server/src/index.js && node --check scripts/dev.js && node --check scripts/start.js && node --check scripts/test-multiplayer.js",
     "test:multiplayer": "node scripts/test-multiplayer.js"
   },
   "dependencies": {
