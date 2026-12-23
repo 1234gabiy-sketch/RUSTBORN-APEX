@@ -190,6 +190,11 @@ export class Game {
     group.position.copy(this.player.position).add(new THREE.Vector3(0,0,-13));group.userData={kind:'boss',netId:'boss-'+index,name,index,hp:(900+index*450)*scale,maxHp:(900+index*450)*scale,damage:(22+index*5)*scale,speed:1.45+index*.12,attack:0};
     this.scene.add(group);this.boss=group;this.toast('ALERTA DE BOSS · '+name);this.emitHUD();
   }
+  hitTarget(target) {
+    if(!target?.parent)return;
+    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('combat:world:hit',{targetId:target.userData.netId,weapon:this.loadoutIndex});this.toast('ATAQUE · '+LOADOUTS[this.loadoutIndex].name);return;}
+    this.damageTarget(target,LOADOUTS[this.loadoutIndex].damage*this.upgrades.arma);
+  }
   damageTarget(target, amount) {
     if (!target?.parent) return;
     target.userData.hp-=amount;
@@ -221,13 +226,13 @@ export class Game {
       const targets=[...this.enemies,...(this.boss?[this.boss]:[])];
       if (weapon.kind==='melee') {
         const target=targets.map(o=>({o,d:o.position.distanceTo(this.player.position)})).filter(v=>v.d<=weapon.range).sort((a,b)=>a.d-b.d)[0]?.o;
-        if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.damageTarget(target,weapon.damage*this.upgrades.arma);else this.toast(weapon.style);}
+        if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.hitTarget(target);else this.toast(weapon.style);}
         else this.toast(weapon.style);
       } else {
         this.combatRaycaster ||= new THREE.Raycaster();
         this.combatRaycaster.set(origin,direction);this.combatRaycaster.far=weapon.range;
         const hit=this.combatRaycaster.intersectObjects(targets,true)[0];
-        if(hit){let target=hit.object;while(target.parent&&!['enemy','boss'].includes(target.userData.kind))target=target.parent;this.damageTarget(target,weapon.damage);}
+        if(hit){let target=hit.object;while(target.parent&&!['enemy','boss'].includes(target.userData.kind))target=target.parent;this.hitTarget(target);}
         else this.toast(weapon.kind==='flame'?'JATO TÉRMICO':'DISPARO');
       }
     }
@@ -388,11 +393,20 @@ export class Game {
     this.toast('NADA INTERESSANTE POR PERTO');
   }
   toggleVehicle(target=null) {
-    if(this.inVehicle){this.inVehicle.userData.occupied=false;this.player.position.copy(this.inVehicle.position).add(new THREE.Vector3(2,0,0));this.inVehicle=null;this.toast('SAÍSTE DO VEÍCULO');this.emitHUD();return;}
+    if(this.inVehicle){
+      const vehicle=this.inVehicle;
+      if(this.mode==='multi'&&this.socket?.connected)this.socket.emit('world:vehicle:exit');
+      vehicle.userData.occupied=false;this.player.position.copy(vehicle.position).add(new THREE.Vector3(2,0,0));this.inVehicle=null;this.toast('SAÍSTE DO VEÍCULO');this.emitHUD();return;
+    }
     const vehicle=target||this.vehicles.map(v=>({v,d:v.position.distanceTo(this.player.position)})).filter(x=>x.d<4).sort((a,b)=>a.d-b.d)[0]?.v;
     if(!vehicle)return this.toast('APROXIMA-TE DE UMA MOTO OU BUGGY');
     if(vehicle.userData.occupied)return this.toast('VEÍCULO OCUPADO');
-    vehicle.userData.occupied=true;this.inVehicle=vehicle;this.toast('A CONDUZIR: '+vehicle.userData.kind.toUpperCase()+' · WASD / JOYSTICK');this.emitHUD();
+    const occupy=()=>{vehicle.userData.occupied=true;this.inVehicle=vehicle;this.toast('A CONDUZIR: '+vehicle.userData.kind.toUpperCase()+' · WASD / JOYSTICK');this.emitHUD();};
+    if(this.mode==='multi'&&this.socket?.connected){
+      this.socket.emit('world:vehicle:enter',{vehicleId:vehicle.userData.id},(reply)=>{if(reply?.ok)occupy();else this.toast(reply?.error||'VEÍCULO INDISPONÍVEL');});
+      return;
+    }
+    occupy();
   }
 
   bindResize(){addEventListener('resize',()=>{this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);});}
