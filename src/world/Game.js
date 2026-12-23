@@ -534,8 +534,8 @@ export class Game {
     this.upgrades={vida:100,blindagem:0,velocidade:1,energia:100,arma:1};this.health=100;
     for(const vehicle of this.vehicles){vehicle.position.copy(vehicle.userData.origin);vehicle.rotation.set(0,0,0);vehicle.userData.occupied=false;delete vehicle.userData.targetPosition;}
     this.inVehicle=null;
-    for(const enemy of this.enemies)if(enemy.parent)this.scene.remove(enemy);
-    this.enemies=[];if(this.boss?.parent)this.scene.remove(this.boss);this.boss=null;
+    for(const enemy of this.enemies){enemy.traverse(node=>{if(node.isMesh)node.geometry.dispose();});if(enemy.parent)this.scene.remove(enemy);}
+    this.enemies=[];if(this.boss?.parent){this.boss.traverse(node=>{if(node.isMesh)node.geometry.dispose();});this.scene.remove(this.boss);}this.boss=null;
     this.nextEnemyId=0;this.kills=0;this.bossIndex=0;this.wave=1;this.endless=false;this.combatClock=0;this.nextEndlessSpawn=0;
     this.buildMode=false;this.buildType='wall';this.buildResources();
   }
@@ -608,10 +608,10 @@ export class Game {
     const previousBossIndex=this.bossIndex,previousKills=this.kills;
     this.kills=snapshot.kills||0;this.wave=snapshot.wave||1;this.endless=Boolean(snapshot.endless);this.bossIndex=snapshot.bossIndex||0;
     const incoming=Array.isArray(snapshot.enemies)?snapshot.enemies:[],ids=new Set(incoming.map(e=>e.id));
-    for(const enemy of [...this.enemies])if(!ids.has(enemy.userData.netId)){this.scene.remove(enemy);this.enemies=this.enemies.filter(e=>e!==enemy);}
+    for(const enemy of [...this.enemies])if(!ids.has(enemy.userData.netId)){enemy.traverse(node=>{if(node.isMesh)node.geometry.dispose();});this.scene.remove(enemy);this.enemies=this.enemies.filter(e=>e!==enemy);}
     for(const data of incoming){let enemy=this.enemies.find(e=>e.userData.netId===data.id);if(!enemy){this.spawnEnemy(this.nextEnemyId||0);enemy=this.enemies[this.enemies.length-1];enemy.userData.netId=data.id;}enemy.position.set(data.position.x,0,data.position.z);enemy.userData.hp=data.hp;enemy.userData.maxHp=data.maxHp;enemy.userData.heavy=data.heavy;enemy.userData.speed=data.speed||enemy.userData.speed;enemy.userData.damage=(data.heavy?15:9)*(DIFFICULTY_SCALE[this.difficulty]||1);}
     if(snapshot.boss){if(!this.boss){this.bossIndex=snapshot.boss.index;this.spawnBoss();}if(this.boss){this.boss.userData.netId=snapshot.boss.id;this.boss.userData.name=snapshot.boss.name;this.boss.position.set(snapshot.boss.position.x,0,snapshot.boss.position.z);this.boss.userData.hp=snapshot.boss.hp;this.boss.userData.maxHp=snapshot.boss.maxHp;}}
-    else if(this.boss){this.scene.remove(this.boss);this.boss=null;}
+    else if(this.boss){this.boss.traverse(node=>{if(node.isMesh)node.geometry.dispose();});this.scene.remove(this.boss);this.boss=null;}
     if(this.isRoomHost&&!this.boss&&this.bossIndex>previousBossIndex&&this.bossIndex<5)this.spawnBoss();
     else if(this.isRoomHost&&!this.boss&&this.bossIndex<5&&this.kills>=this.bossIndex*7+5)this.spawnBoss();
     else if(this.isRoomHost&&!this.boss&&!this.endless&&this.kills>previousKills&&this.enemies.length<5){for(let i=0;i<3;i++)this.spawnEnemy(this.kills+i);}
