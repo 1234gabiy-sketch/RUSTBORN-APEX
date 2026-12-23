@@ -76,6 +76,20 @@ try {
   assert.equal(damage.attacker, 'TESTE-A', 'dano PvP chega ao segundo jogador');
   assert.ok(damage.health < 100, 'vida PvP reduzida');
 
+  const initialCombatPromise = waitEvent(second, 'combat:world:snapshot');
+  first.emit('combat:world:snapshot', {
+    enemies: [{ id: 'test-enemy', position: { x: 0, y: 0, z: 9 }, hp: 50, maxHp: 50, heavy: false, speed: 1 }],
+    boss: null, bossIndex: 0, kills: 0, wave: 1, endless: false,
+  });
+  await initialCombatPromise;
+  const impactPromise = waitEvent(second, 'combat:world:impact');
+  const damagedEnemyPromise = waitEvent(second, 'combat:world:snapshot');
+  first.emit('combat:world:hit', { targetId: 'test-enemy', weapon: 0 });
+  const impact = await impactPromise;
+  const damagedEnemy = await damagedEnemyPromise;
+  assert.equal(impact.targetId, 'test-enemy', 'impacto de arma replicado');
+  assert.equal(damagedEnemy.enemies[0].hp, 26, 'vida do inimigo validada no servidor');
+
   const builtPromise = waitEvent(second, 'world:built');
   first.emit('world:build', { type: 'wall', position: { x: 0, y: 0, z: 8 }, rotation: 0 });
   const build = await builtPromise;
@@ -101,12 +115,17 @@ try {
 
   const blockedSeat = await ack(first, 'world:vehicle:enter', { vehicleId: 'moto-0' });
   assert.equal(blockedSeat.ok, false, 'veículo não permite dois condutores');
+  const vehicleReleasedPromise = waitEvent(first, 'world:vehicle:released');
+  second.emit('world:vehicle:exit');
+  const vehicleReleased = await vehicleReleasedPromise;
+  assert.equal(vehicleReleased.vehicleId, 'moto-0', 'libertação do veículo sincronizada');
 
   console.log('PASS health endpoint');
   console.log('PASS criação e entrada numa sala multiplayer');
   console.log('PASS combate PvP e replicação de dano');
+  console.log('PASS impacto de arma e vida de inimigo sincronizados');
   console.log('PASS construção partilhada');
-  console.log('PASS ocupação, movimento e exclusividade de veículo');
+  console.log('PASS ocupação, movimento, exclusividade e libertação de veículo');
 } catch (error) {
   console.error(error);
   console.error(serverOutput);
