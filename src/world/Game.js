@@ -196,7 +196,7 @@ export class Game {
     target.scale.setScalar(target.userData.kind==='boss'?1:Math.max(.7,target.scale.x-.025));
     if (target.userData.hp<=0) {
       const isBoss=target.userData.kind==='boss';this.scene.remove(target);
-      if (isBoss) { this.boss=null;this.bossIndex++;this.toast(target.userData.name+' ELIMINADO');if(this.bossIndex===5){this.endless=true;this.toast('APEX PRIME DERROTADO · MODO INFINITO');} }
+      if (isBoss) { this.boss=null;this.bossIndex++;this.toast(target.userData.name+' ELIMINADO');if(this.bossIndex===5){this.endless=true;this.toast('CAMPANHA CONCLUÍDA · APEX PRIME DERROTADO · MODO INFINITO');} }
       else {this.enemies=this.enemies.filter(e=>e!==target);this.kills++;this.toast('ALVO ELIMINADO · '+this.kills+' BAIXAS');}
       if (!isBoss && this.kills>=this.bossIndex*7+5 && this.bossIndex<5) this.spawnBoss();
       if (!isBoss && this.enemies.length<5) for(let i=0;i<3;i++)this.spawnEnemy(this.kills+i);
@@ -247,7 +247,7 @@ export class Game {
       if(distance>3.2){delta.normalize();this.boss.position.addScaledVector(delta,this.boss.userData.speed*dt);this.boss.rotation.y=Math.atan2(delta.x,delta.z);}
       else {this.boss.userData.attack-=dt;if(this.boss.userData.attack<=0){this.boss.userData.attack=1.5;this.takeDamage(this.boss.userData.damage);}}
     }
-    if(this.endless && this.enemies.length<5 && this.combatClock>this.nextEndlessSpawn){this.nextEndlessSpawn=this.combatClock+5;this.wave++;for(let i=0;i<3;i++)this.spawnEnemy(this.wave*10+i);this.toast('ONDA INFINITA '+this.wave);}
+    if(this.endless && this.enemies.length<5 && this.combatClock>this.nextEndlessSpawn){this.nextEndlessSpawn=this.combatClock+5;this.wave++;for(let i=0;i<3;i++)this.spawnEnemy(this.wave*10+i);this.toast('ONDA INFINITA '+this.wave);this.emitHUD();}
   }
   takeDamage(amount) {
     const absorbed=Math.min(this.upgrades.blindagem,amount*.55);this.upgrades.blindagem=Math.max(0,this.upgrades.blindagem-absorbed);
