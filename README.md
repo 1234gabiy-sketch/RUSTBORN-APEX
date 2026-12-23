@@ -18,7 +18,8 @@ Abre o endereço mostrado pelo Vite (por omissão http://localhost:5173). O serv
 - Mobile: joystick virtual esquerdo para mover, arrastar no lado direito para olhar, botão JUMP para saltar.
 - O menu permite iniciar uma sessão solo ou criar/entrar numa sala multiplayer com dificuldade e PvP configuráveis.
 
-## Fase 1
+## Controlos sandbox (Fase 2)\n- E: interagir com bancada, baú, estação, robôs neutros e veículos próximos.\n- Clique esquerdo: minerar nós de recursos; em modo de construção, colocar peças no terreno.\n- B: ativar/desativar construção; 1 parede, 2 piso, 3 porta, 4 janela.\n- F: entrar/sair de uma moto ou buggy próximo.\n- Mobile: os botões no HUD permitem interagir, minerar, construir, colocar peças e conduzir.\n\n## Fase 1
 Inclui menus, configurações persistentes no browser, arena 3D explorável, avatar robótico em terceira pessoa, vista FPS com mão direita livre e arma energética na esquerda, controlos PC/mobile e salas Socket.IO com códigos.
 
 As funcionalidades sandbox avançadas, progressão, loadouts, bosses, veículos e sincronização completa pertencem às fases seguintes.
+\n## Fase 2 — Sandbox\nInclui zonas ambientais, nós de ferro/cobre/sucata/cristal, sucata recolhível, robôs neutros errantes, construção de paredes/pisos/portas/janelas, bancada de melhoria de arma, baú de armazenamento, estação de upgrades e moto/buggy conduzíveis. Não foram adicionadas dependências.\n
