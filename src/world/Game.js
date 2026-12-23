@@ -346,7 +346,7 @@ export class Game {
   }
   mine(node) {
     if(!node.parent||node.userData.kind!=='node')return;
-    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:resource:mine',{nodeId:node.userData.id,type:node.userData.type,position:node.position,pickup:false});return;}
+    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:resource:mine',{nodeId:node.userData.id,type:node.userData.type,position:node.position,pickup:false});this.toast('MINERAÇÃO ENVIADA');return;}
     node.userData.hp-=1;node.scale.multiplyScalar(.91);
     if(node.userData.hp<=0){const type=node.userData.type;this.resources[type]=(this.resources[type]||0)+ (type==='cristal'?1:3);this.scene.remove(node);this.nodes=this.nodes.filter(n=>n!==node);this.toast('+'+(type==='cristal'?1:3)+' '+type.toUpperCase());this.emitHUD();}
     else this.toast('MINERAÇÃO '+(4-node.userData.hp)+'/3');
@@ -374,7 +374,7 @@ export class Game {
     const cost=BUILD_COST[this.buildType];if(!this.canPay(cost))return this.toast('RECURSOS INSUFICIENTES');
     const dir=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
     const pos=this.player.position.clone().addScaledVector(dir,3.2);pos.x=Math.round(pos.x/2)*2;pos.z=Math.round(pos.z/2)*2;
-    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:build',{type:this.buildType,position:{x:pos.x,y:0,z:pos.z},rotation:this.yaw});return;}
+    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:build',{type:this.buildType,position:{x:pos.x,y:0,z:pos.z},rotation:this.yaw});this.toast('A VALIDAR CONSTRUÇÃO');return;}
     this.pay(cost);this.applyBuild({id:'solo-'+Date.now()+'-'+Math.random(),type:this.buildType,position:{x:pos.x,y:0,z:pos.z},rotation:this.yaw});this.toast(this.buildType.toUpperCase()+' CONSTRUÍDO');this.emitHUD();
   }
 
@@ -445,7 +445,7 @@ export class Game {
     });
     this.socket.on('world:sync',(state)=>this.applyWorldSync(state));
     this.socket.on('world:inventory',(inventory)=>this.applyInventory(inventory));
-    this.socket.on('world:resource:result',(result)=>{if(result.resources)this.resources={...result.resources};this.emitHUD();});
+    this.socket.on('world:resource:result',(result)=>{if(result.resources)this.resources={...result.resources};if(result.collected)this.toast('+'+result.collected+' '+String(result.type||'RECURSO').toUpperCase());this.emitHUD();});
     this.socket.on('world:node:update',(update)=>{const node=this.nodes.find(n=>n.userData.id===update.nodeId);if(node){if(update.removed){this.scene.remove(node);this.nodes=this.nodes.filter(n=>n!==node);}else node.userData.hp=update.hp;}});
     this.socket.on('world:built',(build)=>this.applyBuild(build));
     this.socket.on('world:action:error',(error)=>this.toast(error.message||'AÇÃO RECUSADA'));
@@ -465,7 +465,7 @@ export class Game {
   }
   applyInventory(inventory={}){
     if(inventory.resources)this.resources={...inventory.resources};if(inventory.storage)this.storage={...inventory.storage};
-    if(inventory.upgrades){this.upgrades={...inventory.upgrades};this.health=Math.min(this.health,this.upgrades.vida);}
+    if(inventory.upgrades)this.upgrades={...inventory.upgrades};if(Number.isFinite(inventory.health))this.health=inventory.health;
     this.emitHUD();
   }
   applyWorldSync(state={}){
