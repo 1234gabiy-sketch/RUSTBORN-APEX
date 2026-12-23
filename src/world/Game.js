@@ -72,7 +72,14 @@ export class Game {
     sun.position.set(-24, 38, 18); sun.castShadow = true; sun.shadow.mapSize.set(this.isMobile()?512:2048, this.isMobile()?512:2048);
     sun.shadow.camera.left = -75; sun.shadow.camera.right = 75; sun.shadow.camera.top = 75; sun.shadow.camera.bottom = -75;
     this.scene.add(sun);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshStandardMaterial({ color: 0x77766b, roughness: 1 }));
+    const groundCanvas=document.createElement('canvas');groundCanvas.width=512;groundCanvas.height=512;
+    const groundContext=groundCanvas.getContext('2d');
+    groundContext.fillStyle='#77766b';groundContext.fillRect(0,0,512,512);
+    for(let i=0;i<5200;i++){const shade=70+Math.floor(Math.random()*75);groundContext.fillStyle='rgba('+shade+','+shade+','+(shade-5)+','+(Math.random()*.16)+')';const size=.5+Math.random()*3;groundContext.fillRect(Math.random()*512,Math.random()*512,size,size);}
+    for(let i=0;i<34;i++){const x=Math.random()*512,y=Math.random()*512;groundContext.strokeStyle='rgba(25,29,27,.24)';groundContext.lineWidth=.6+Math.random()*1.2;groundContext.beginPath();groundContext.moveTo(x,y);groundContext.lineTo(x+(Math.random()-.5)*70,y+(Math.random()-.5)*70);groundContext.lineTo(x+(Math.random()-.5)*110,y+(Math.random()-.5)*110);groundContext.stroke();}
+    const groundTexture=new THREE.CanvasTexture(groundCanvas);groundTexture.colorSpace=THREE.SRGBColorSpace;groundTexture.wrapS=THREE.RepeatWrapping;groundTexture.wrapT=THREE.RepeatWrapping;groundTexture.repeat.set(28,28);groundTexture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
+    const groundMaterial=new THREE.MeshStandardMaterial({color:0xb3ada0,map:groundTexture,bumpMap:groundTexture,bumpScale:.035,roughness:1});
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), groundMaterial);
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.name = 'ground'; this.scene.add(ground);
     const grid = new THREE.GridHelper(260, 130, 0x55584f, 0x68685e); grid.position.y = .012; this.scene.add(grid);
     const mats = {
