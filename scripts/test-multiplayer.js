@@ -95,6 +95,7 @@ try {
   const dpsSnapshotPromise=waitEvent(second,'combat:world:snapshot');
   first.emit('combat:world:snapshot',{enemies:[{id:'dps-target',position:{x:0,y:0,z:9},hp:1000,maxHp:1000,heavy:false,speed:1}],boss:null,bossIndex:0,kills:0,wave:1,endless:false});
   await dpsSnapshotPromise;
+  await delay(850);
   for(let weapon=0;weapon<10;weapon++){
     first.emit('player:update',{position:{x:0,y:0,z:7},rotation:0,loadoutIndex:weapon});
     await delay(80);
@@ -103,7 +104,7 @@ try {
     const weaponSnapshot=await weaponSnapshotPromise;
     assert.equal(weaponSnapshot.enemies[0].hp,1000-weaponDamage.slice(0,weapon+1).reduce((sum,value)=>sum+value,0),`dano da arma ${weapon}`);
     assert.equal(weaponDamage[weapon]/(weaponCooldown[weapon]/1000),40,`DPS partilhado da arma ${weapon}`);
-    await delay(weaponCooldown[weapon]+40);
+    await delay(850);
   }
 
   const builtPromise = waitEvent(second, 'world:built');
