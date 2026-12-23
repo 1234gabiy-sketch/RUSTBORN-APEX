@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { io } from 'socket.io-client';
 import { InputController } from '../controls/InputController.js';
 import { DamageEffects } from './DamageEffects.js';
+import { stepVehicle } from './VehiclePhysics.js';
 
 const API = import.meta.env.VITE_SERVER_URL || (location.hostname === 'localhost' ? 'http://localhost:3001' : location.origin);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -680,19 +681,10 @@ export class Game {
       const vehicle = this.inVehicle, data = vehicle.userData;
       const throttle = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0) - this.input.moveY;
       const steering = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0) + this.input.moveX;
-      const speedLimit = data.maxSpeed || (data.kind === 'buggy' ? 19 : 15);
-      data.speed = clamp((data.speed || 0) + throttle * (data.acceleration || 11) * dt, -speedLimit * .42, speedLimit);
-      data.speed *= Math.exp(-(Math.abs(throttle) > .05 ? 0.42 : 1.35) * dt);
-      const grip = clamp(Math.abs(data.speed) / 3.5, 0, 1);
-      vehicle.rotation.y -= steering * (data.turnRate || 1.8) * grip * dt * (data.speed < 0 ? -1 : 1);
-      const vehicleForward = new THREE.Vector3(-Math.sin(vehicle.rotation.y), 0, -Math.cos(vehicle.rotation.y));
-      const nextPosition = vehicle.position.clone().addScaledVector(vehicleForward, data.speed * dt);
-      nextPosition.x = clamp(nextPosition.x, -124, 124);
-      nextPosition.z = clamp(nextPosition.z, -124, 124);
-      const footprint=data.kind==='buggy'?{x:1.25,z:1.7}:{x:.48,z:1.05};
-      const blocked=(this.solidObstacles||[]).some(obstacle=>Math.abs(nextPosition.x-obstacle.x)<obstacle.halfX+footprint.x&&Math.abs(nextPosition.z-obstacle.z)<obstacle.halfZ+footprint.z);
-      if(blocked){nextPosition.copy(vehicle.position);data.speed*=-.16;}
-      vehicle.position.copy(nextPosition);
+      const step=stepVehicle({x:vehicle.position.x,z:vehicle.position.z,rotation:vehicle.rotation.y,speed:data.speed,kind:data.kind},{throttle,steering},dt,this.solidObstacles||[]);
+      data.speed=step.speed;
+      vehicle.rotation.y=step.rotation;
+      vehicle.position.set(step.x,0,step.z);
       this.yaw = vehicle.rotation.y;
       this.player.position.copy(vehicle.position);
       if (data.chassis) {
