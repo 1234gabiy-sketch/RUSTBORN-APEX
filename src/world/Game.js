@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { io } from 'socket.io-client';
 import { InputController } from '../controls/InputController.js';
+import { DamageEffects } from './DamageEffects.js';
 
 const API = import.meta.env.VITE_SERVER_URL || (location.hostname === 'localhost' ? 'http://localhost:3001' : location.origin);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -45,6 +46,7 @@ export class Game {
     this.nodes = []; this.npcs = []; this.vehicles = []; this.furniture = [];
     this.settings = this.readSettings();
     this.buildWorld(); this.buildPlayer(); this.buildResources(); this.buildNPCs(); this.buildFurniture(); this.buildVehicles(); this.buildCombat();
+    this.damageEffects = new DamageEffects(this.scene);
     this.input = new InputController(this);
     this.bindResize(); this.bindWorldActions();
     this.onHUD?.();
@@ -190,14 +192,15 @@ export class Game {
     group.position.copy(this.player.position).add(new THREE.Vector3(0,0,-13));group.userData={kind:'boss',netId:'boss-'+index,name,index,hp:(900+index*450)*scale,maxHp:(900+index*450)*scale,damage:(22+index*5)*scale,speed:1.45+index*.12,attack:0};
     this.scene.add(group);this.boss=group;this.toast('ALERTA DE BOSS · '+name);this.emitHUD();
   }
-  hitTarget(target) {
+  hitTarget(target, hitPoint = null) {
     if(!target?.parent)return;
     if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONEXÃO');
     if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('combat:world:hit',{targetId:target.userData.netId,weapon:this.loadoutIndex});this.toast('ATAQUE · '+LOADOUTS[this.loadoutIndex].name);return;}
-    this.damageTarget(target,LOADOUTS[this.loadoutIndex].damage*this.upgrades.arma);
+    this.damageTarget(target,LOADOUTS[this.loadoutIndex].damage*this.upgrades.arma,this.loadoutIndex,hitPoint);
   }
-  damageTarget(target, amount) {
+  damageTarget(target, amount, weaponIndex = this.loadoutIndex, hitPoint = null) {
     if (!target?.parent) return;
+    this.damageEffects?.apply(target, weaponIndex, hitPoint);
     target.userData.hp-=amount;
     target.scale.setScalar(target.userData.kind==='boss'?1:Math.max(.7,target.scale.x-.025));
     if (target.userData.hp<=0) {
@@ -227,13 +230,13 @@ export class Game {
       const targets=[...this.enemies,...(this.boss?[this.boss]:[])];
       if (weapon.kind==='melee') {
         const target=targets.map(o=>({o,d:o.position.distanceTo(this.player.position)})).filter(v=>v.d<=weapon.range).sort((a,b)=>a.d-b.d)[0]?.o;
-        if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.hitTarget(target);else this.toast(weapon.style);}
+        if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.hitTarget(target,target.position.clone().add(new THREE.Vector3(0,1,-.25)));else this.toast(weapon.style);}
         else this.toast(weapon.style);
       } else {
         this.combatRaycaster ||= new THREE.Raycaster();
         this.combatRaycaster.set(origin,direction);this.combatRaycaster.far=weapon.range;
         const hit=this.combatRaycaster.intersectObjects(targets,true)[0];
-        if(hit){let target=hit.object;while(target.parent&&!['enemy','boss'].includes(target.userData.kind))target=target.parent;this.hitTarget(target);}
+        if(hit){let target=hit.object;while(target.parent&&!['enemy','boss'].includes(target.userData.kind))target=target.parent;this.hitTarget(target,hit.point);}
         else this.toast(weapon.kind==='flame'?'JATO TÉRMICO':'DISPARO');
       }
     }
@@ -474,6 +477,8 @@ export class Game {
     this.socket.on('world:vehicle:released',({vehicleId,playerId})=>{const v=this.vehicles.find(x=>x.userData.id===vehicleId);if(v)v.userData.occupied=false;if(playerId===this.selfId)this.inVehicle=null;this.emitHUD();});
     this.socket.on('world:vehicle:moved',(data)=>{const v=this.vehicles.find(x=>x.userData.id===data.vehicleId);if(v&&data.playerId!==this.selfId){v.userData.targetPosition=new THREE.Vector3(data.position.x,data.position.y,data.position.z);v.userData.targetRotation=data.rotation;}});
     this.socket.on('combat:world:snapshot',(snapshot)=>this.applyCombatSnapshot(snapshot));
+    this.socket.on('combat:world:impact',(impact)=>{const target=[...this.enemies,...(this.boss?[this.boss]:[])].find(e=>e.userData.netId===impact.targetId);if(target)this.damageEffects?.apply(target,impact.weapon);});
+    this.socket.on('player:impact',(impact)=>{const target=this.remotePlayers.get(impact.targetId);if(target)this.damageEffects?.apply(target,impact.weapon);});
     this.socket.on('player:joined',(p)=>{if(p.id!==this.selfId)this.addRemotePlayer(p);});
     this.socket.on('player:damaged',(p)=>{this.health=p.health;this.toast('ATINGIDO POR '+p.attacker+' · -'+p.damage);this.emitHUD();});
     this.socket.on('player:respawn',(p={})=>{this.health=p.health||this.upgrades.vida;this.player.position.set(p.position?.x||0,0,p.position?.z||7);this.inVehicle=null;this.toast('RECONSTRUÇÃO PVP · REGRESSO À ARENA');this.emitHUD();});
@@ -533,6 +538,7 @@ export class Game {
 
   update(dt){
     if(!this.running)return;
+    this.damageEffects?.update(dt);
     const forward=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
     const move=new THREE.Vector3();if(this.keys.has('KeyW')||this.input.moveY<-.15)move.add(forward);if(this.keys.has('KeyS')||this.input.moveY>.15)move.sub(forward);if(this.keys.has('KeyD')||this.input.moveX>.15)move.add(right);if(this.keys.has('KeyA')||this.input.moveX<-.15)move.sub(right);
     if(move.lengthSq())move.normalize();
