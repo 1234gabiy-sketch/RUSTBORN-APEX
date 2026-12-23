@@ -129,6 +129,7 @@ export class Game {
       return pivot;
     });
     this.playerAnimation={torso,head,legs,arms,phase:0};
+    this.player.userData.animationParts=this.playerAnimation;
     this.player.position.set(0,0,7);this.scene.add(this.player);
     this.weaponRig=new THREE.Group();
     const handMat=new THREE.MeshStandardMaterial({color:0x89979b,metalness:.82,roughness:.26});
@@ -612,8 +613,23 @@ export class Game {
   addRemotePlayer(p){
     if(p.id===this.selfId)return;
     let mesh=this.remotePlayers.get(p.id);
-    if(!mesh){mesh=new THREE.Group();const color=LOADOUTS[p.loadoutIndex||0].color;const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.25,.42),new THREE.MeshStandardMaterial({color,metalness:.7}));body.position.y=1.05;mesh.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.25,emissive:color,emissiveIntensity:.12}));head.position.y=1.95;mesh.add(head);mesh.userData.playerId=p.id;this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);}
-    mesh.userData.targetPosition=new THREE.Vector3(p.position?.x||0,0,p.position?.z||0);mesh.userData.targetRotation=p.rotation||0;mesh.position.copy(mesh.userData.targetPosition);mesh.rotation.y=p.rotation||0;
+    if(!mesh){
+      mesh=new THREE.Group();
+      const color=LOADOUTS[p.loadoutIndex||0].color;
+      const armor=new THREE.MeshStandardMaterial({color,metalness:.76,roughness:.3});
+      const dark=new THREE.MeshStandardMaterial({color:0x202a2d,metalness:.82,roughness:.38});
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),armor);head.position.y=1.95;mesh.add(head);
+      const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.15,.42),armor);body.position.y=1.08;mesh.add(body);
+      const arms=[-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*.48,1.48,0);const arm=new THREE.Mesh(new THREE.BoxGeometry(.2,.62,.22),armor);arm.position.y=-.3;pivot.add(arm);mesh.add(pivot);return pivot;});
+      const legs=[-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*.2,.62,0);const leg=new THREE.Mesh(new THREE.BoxGeometry(.25,.68,.28),dark);leg.position.y=-.32;pivot.add(leg);mesh.add(pivot);return pivot;});
+      mesh.userData.playerId=p.id;
+      mesh.userData.animationParts={head,torso:body,arms,legs,phase:0};
+      this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);
+    }
+    mesh.userData.targetPosition=new THREE.Vector3(p.position?.x||0,0,p.position?.z||0);
+    mesh.userData.targetRotation=p.rotation||0;
+    mesh.position.copy(mesh.userData.targetPosition);
+    mesh.rotation.y=p.rotation||0;
   }
   disconnect(){
     if(this.socket){this.socket.removeAllListeners();this.socket.disconnect();this.socket=null;}
@@ -630,6 +646,10 @@ export class Game {
     this.damageEffects?.update(dt);
     const playerMoving=this.inVehicle?Math.abs(this.inVehicle.userData.speed||0)>.35:((this.keys.has('KeyW')||this.keys.has('KeyA')||this.keys.has('KeyS')||this.keys.has('KeyD'))||Math.abs(this.input.moveX)>.15||Math.abs(this.input.moveY)>.15);
     if(this.playerAnimation){const a=this.playerAnimation;a.phase+=dt*(this.inVehicle?5.5:8.5);const swing=playerMoving?Math.sin(a.phase):0;for(let i=0;i<a.legs.length;i++)a.legs[i].rotation.x=swing*Math.pow(-1,i)*.52;for(let i=0;i<a.arms.length;i++)a.arms[i].rotation.x=-swing*Math.pow(-1,i)*.38;a.torso.position.y=1.22+(playerMoving?Math.abs(Math.sin(a.phase*2))*.035:0);a.head.rotation.y=this.thirdPerson?0:Math.sin(a.phase*.25)*.025;}
+    for(const mesh of this.remotePlayers.values()){
+      const parts=mesh.userData.animationParts;
+      if(parts){parts.phase+=dt*4.2;const swing=Math.sin(parts.phase)*.24;for(let i=0;i<parts.arms.length;i++)parts.arms[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.3;for(let i=0;i<parts.legs.length;i++)parts.legs[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.24;parts.head.rotation.y=mesh.userData.targetRotation||0;}
+    }
     for(const enemy of [...this.enemies,...(this.boss?[this.boss]:[])]){
       const parts=enemy.userData.animationParts;
       if(parts){parts.phase+=dt*(enemy.userData.kind==='boss'?1.5:3.2);const swing=Math.sin(parts.phase);if(parts.body)parts.body.rotation.z=swing*.035;if(parts.head)parts.head.rotation.y=swing*.12;for(let i=0;i<(parts.arms||[]).length;i++)parts.arms[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.42;for(let i=0;i<(parts.legs||[]).length;i++)parts.legs[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.34;}
