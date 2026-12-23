@@ -154,7 +154,6 @@ export class Game {
       hostile: new THREE.MeshStandardMaterial({ color: 0x733c32, metalness: .65, roughness: .35 }),
       glow: new THREE.MeshStandardMaterial({ color: 0xff593d, emissive: 0x9b160b, emissiveIntensity: 1.8 })
     };
-    for (let i=0;i<8;i++) this.spawnEnemy(i);
   }
   spawnEnemy(seed = 0) {
     const group = new THREE.Group();
@@ -378,7 +377,7 @@ export class Game {
   bindResize(){addEventListener('resize',()=>{this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);});}
   start(options={}) {
     this.mode=options.mode||'solo';this.running=true;this.player.position.set(0,0,7);this.yaw=0;this.pitch=0;
-    this.difficulty=options.difficulty||'normal';this.pvp=Boolean(options.pvp);this.health=this.upgrades.vida;this.kills=0;this.bossIndex=0;this.endless=false;this.wave=1;this.nextEndlessSpawn=0;this.setLoadout(0,false);
+    this.difficulty=options.difficulty||'normal';this.pvp=Boolean(options.pvp);this.health=this.upgrades.vida;this.kills=0;this.bossIndex=0;this.endless=false;this.wave=1;this.nextEndlessSpawn=0;this.setLoadout(0,false);for(const enemy of this.enemies)this.scene.remove(enemy);this.enemies=[];if(this.boss){this.scene.remove(this.boss);this.boss=null;}for(let i=0;i<8;i++)this.spawnEnemy(i);
     if(this.mode==='multi')this.connect(options);else{this.disconnect();this.onStatus?.('MODO SOLO · SETOR ZERO');}
     this.thirdPerson=false;this.weaponRig.visible=true;if(!this.isMobile())this.canvas.requestPointerLock?.();this.input.enable();this.emitHUD();
   }
@@ -388,7 +387,7 @@ export class Game {
   connect(options){
     this.disconnect();this.socket=io(API,{transports:['websocket','polling']});
     this.socket.on('connect',()=>{const event=options.roomCode?'room:join':'room:create';const payload={code:options.roomCode,name:options.name||'PILOTO',difficulty:options.difficulty,pvp:options.pvp};this.socket.emit(event,payload,(r)=>{if(!r?.ok){this.onStatus?.(r?.error||'ERRO DE LIGAÇÃO');return;}this.roomCode=r.room.code;this.onStatus?.('SALA '+this.roomCode+' · '+r.room.difficulty.toUpperCase());});});
-    this.socket.on('room:joined',(room)=>{this.selfId=room.selfId;this.pvp=Boolean(room.pvp);this.difficulty=room.difficulty||this.difficulty;const me=room.players.find(p=>p.id===room.selfId);this.setLoadout(me?.loadoutIndex||0,false);this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);});
+    this.socket.on('room:joined',(room)=>{this.selfId=room.selfId;this.pvp=Boolean(room.pvp);this.difficulty=room.difficulty||this.difficulty;const scale=DIFFICULTY_SCALE[this.difficulty]||1;for(const enemy of this.enemies){enemy.userData.hp=enemy.userData.maxHp=(enemy.userData.heavy?95:55)*scale;enemy.userData.damage=(enemy.userData.heavy?15:9)*scale;}const me=room.players.find(p=>p.id===room.selfId);this.setLoadout(me?.loadoutIndex||0,false);this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);});
     this.socket.on('player:joined',(p)=>this.addRemotePlayer(p));
     this.socket.on('player:damaged',(p)=>{this.health=p.health;this.toast('ATINGIDO POR '+p.attacker+' · -'+p.damage);this.emitHUD();});
     this.socket.on('player:respawn',()=>{this.health=this.upgrades.vida;this.player.position.set(0,0,7);this.toast('RECONSTRUÇÃO PVP · REGRESSO À ARENA');this.emitHUD();});
