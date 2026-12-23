@@ -104,7 +104,7 @@ function attachPlayer(socket, room, player) {
 function joinRoom(socket, room, requestedName) {
   const connectedCount = [...room.players.values()].filter((p) => p.connected).length;
   if (connectedCount >= 10) return null;
-  const used = new Set([...room.players.values()].filter((p) => p.connected).map((p) => p.loadoutIndex));
+  const used = new Set([...room.players.values()].map((p) => p.loadoutIndex));
   let loadoutIndex = 0;
   while (used.has(loadoutIndex) && loadoutIndex < 10) loadoutIndex++;
   const id = randomBytes(12).toString('hex');
@@ -189,7 +189,7 @@ io.on('connection', (socket) => {
       player.resources[type] = (player.resources[type] || 0) + collected;
       room.nodes.delete(nodeId); room.consumedNodes.add(nodeId);
     }
-    socket.emit('world:resource:result', { nodeId, hp: node.hp, collected, resources: player.resources });
+    socket.emit('world:resource:result', { nodeId, type, hp: node.hp, collected, resources: player.resources });
     broadcastRoom(room, 'world:node:update', { nodeId, hp: node.hp, removed: node.hp <= 0 });
   });
 
