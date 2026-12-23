@@ -225,7 +225,7 @@ io.on('connection', (socket) => {
       ownerId: player.id,
     };
     room.builds.push(build);
-    socket.emit('world:inventory', { resources: player.resources, storage: player.storage, upgrades: player.upgrades });
+    socket.emit('world:inventory', { resources: player.resources, storage: player.storage, upgrades: player.upgrades, health: player.health });
     broadcastRoom(room, 'world:built', build);
   });
 
