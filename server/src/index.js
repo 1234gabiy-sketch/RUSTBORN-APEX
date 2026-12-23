@@ -201,7 +201,7 @@ io.on('connection', (socket) => {
     } else if (payload.action === 'upgrade') {
       const kind = String(payload.kind || '');
       if (kind === 'weapon' && player.upgrades.arma < 20 && player.resources.ferro >= 2 && player.resources.sucata >= 2) {
-        player.resources.ferro -= 2; player.resources.sucata -= 2; player.upgrades.arma++; player.weaponLevel = player.upgrades.arma; player.weaponLevel = player.upgrades.arma;
+        player.resources.ferro -= 2; player.resources.sucata -= 2; player.upgrades.arma++; player.weaponLevel = player.upgrades.arma;
       } else if (kind === 'armor' && player.resources.cobre >= 2 && player.resources.cristal >= 1) {
         player.resources.cobre -= 2; player.resources.cristal--; player.upgrades.vida += 25; player.upgrades.blindagem += 10; player.health = Math.min(player.upgrades.vida, player.health + 25);
       } else if (kind === 'speed' && player.resources.sucata >= 5) {
