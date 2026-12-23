@@ -242,7 +242,7 @@ export class Game {
     target.userData.hp-=amount;
     target.scale.setScalar(target.userData.kind==='boss'?1:Math.max(.7,target.scale.x-.025));
     if (target.userData.hp<=0) {
-      const isBoss=target.userData.kind==='boss';this.scene.remove(target);
+      const isBoss=target.userData.kind==='boss';target.traverse(node=>{if(node.isMesh)node.geometry.dispose();});this.scene.remove(target);
       if (isBoss) { this.boss=null;this.bossIndex++;this.toast(target.userData.name+' ELIMINADO');if(this.bossIndex===5){this.endless=true;this.toast('CAMPANHA CONCLUÍDA · APEX PRIME DERROTADO · MODO INFINITO');} }
       else {this.enemies=this.enemies.filter(e=>e!==target);this.kills++;this.toast('ALVO ELIMINADO · '+this.kills+' BAIXAS');}
       if (!isBoss && this.kills>=this.bossIndex*7+5 && this.bossIndex<5) this.spawnBoss();
@@ -527,6 +527,7 @@ export class Game {
   resetSessionWorld(){
     for(const node of this.nodes){if(node.parent)this.scene.remove(node);}
     this.nodes=[];
+    this.damageEffects?.reset();
     for(const object of [...this.scene.children])if(object.userData?.buildId)this.scene.remove(object);
     this.builtIds=new Set();
     this.resources={ferro:12,cobre:5,sucata:14,cristal:2};this.storage={ferro:0,cobre:0,sucata:0,cristal:0};
