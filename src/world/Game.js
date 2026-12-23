@@ -26,6 +26,7 @@ export class Game {
     this.grounded = true;
     this.running = false;
     this.mode = 'solo';
+    this.thirdPerson = false;
     this.remotePlayers = new Map();
     this.settings = this.readSettings();
     this.buildWorld();
@@ -144,6 +145,8 @@ export class Game {
     this.yaw = 0; this.pitch = 0;
     if (this.mode === 'multi') this.connect(options);
     else { this.disconnect(); this.onStatus?.('MODO SOLO · SETOR ZERO'); }
+    this.thirdPerson = false;
+    this.weaponRig.visible = true;
     if (!this.isMobile()) this.canvas.requestPointerLock?.();
     this.input.enable();
   }
@@ -152,6 +155,11 @@ export class Game {
     document.exitPointerLock?.(); this.disconnect();
   }
   isMobile() { return matchMedia('(pointer: coarse)').matches || innerWidth < 760; }
+  toggleView() {
+    this.thirdPerson = !this.thirdPerson;
+    this.weaponRig.visible = !this.thirdPerson;
+    this.onStatus?.(this.thirdPerson ? 'CÂMARA EXTERNA · AVATAR APEX' : 'CÂMARA FPS · SETOR ZERO');
+  }
 
   connect(options) {
     this.disconnect();
@@ -212,9 +220,18 @@ export class Game {
     this.player.position.y += this.velocityY * dt;
     if (this.player.position.y <= 0) { this.player.position.y = 0; this.velocityY = 0; this.grounded = true; }
     this.player.rotation.y = this.yaw;
-    this.camera.position.set(this.player.position.x, this.player.position.y + 1.7, this.player.position.z);
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.y = this.yaw; this.camera.rotation.x = this.pitch;
+    if (this.keys.has('KeyV') && !this.viewKeyDown) { this.viewKeyDown = true; this.toggleView(); }
+    if (!this.keys.has('KeyV')) this.viewKeyDown = false;
+    if (this.thirdPerson) {
+      const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      const target = this.player.position.clone().add(new THREE.Vector3(0, 1.55, 0));
+      this.camera.position.copy(target).addScaledVector(back, 4.8);
+      this.camera.lookAt(target);
+    } else {
+      this.camera.position.set(this.player.position.x, this.player.position.y + 1.7, this.player.position.z);
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.y = this.yaw; this.camera.rotation.x = this.pitch;
+    }
     this.weaponRig.position.y = Math.sin(performance.now() * 0.004) * 0.012;
     this.beacon.rotation.y += dt * 0.7;
     if (this.socket?.connected) {
