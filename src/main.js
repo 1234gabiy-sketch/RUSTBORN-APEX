@@ -8,8 +8,13 @@ const ui = new Interface({
   onExit: () => game.stop(),
   onSettings: (settings) => game.applySettings(settings),
   onToggleView: () => game.toggleView(),
+  onInteract: () => game.interact(),
+  onBuild: () => game.toggleBuild(),
+  onRide: () => game.toggleVehicle(),
 });
 game.onStatus = (status) => ui.setStatus(status);
 game.onPlayers = (players) => ui.setPlayers(players);
+game.onHUD = (state) => ui.setGameState(state);
+game.onToast = (message) => ui.toast(message);
 ui.mount();
 game.animate();
