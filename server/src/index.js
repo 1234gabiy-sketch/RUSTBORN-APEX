@@ -328,8 +328,11 @@ io.on('connection', (socket) => {
     player.lastWorldAttackAt = now;
     target.hp = Math.max(0, target.hp - WEAPON_DAMAGE[weapon] * player.weaponLevel);
     if (target.hp <= 0) {
-      if (target === room.combat.boss) room.combat.boss = null;
-      else room.combat.enemies = room.combat.enemies.filter((e) => e.id !== target.id);
+      if (target === room.combat.boss) {
+        room.combat.bossIndex = Math.min(5, target.index + 1);
+        room.combat.boss = null;
+        if (room.combat.bossIndex >= 5) room.combat.endless = true;
+      } else room.combat.enemies = room.combat.enemies.filter((e) => e.id !== target.id);
       room.combat.kills++;
     }
     broadcastRoom(room, 'combat:world:snapshot', room.combat);
