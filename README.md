@@ -3,7 +3,7 @@
 Protótipo jogável 3D FPS com Three.js, Vite, Node.js, Express e Socket.IO.
 
 ## Requisitos
-- Node.js 20+
+- Node.js 20.19+
 - npm
 
 ## Instalação e execução
