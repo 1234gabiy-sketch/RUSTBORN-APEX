@@ -202,6 +202,8 @@ io.on('connection', (socket) => {
   socket.on('world:inventory:action', (payload = {}) => {
     const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
     if (!room || !player) return;
+    const furniturePosition = payload.action === 'store' ? { x: 5, z: 4 } : payload.kind === 'weapon' ? { x: -5, z: 4 } : { x: 0, z: -11 };
+    if (distance(player.position, furniturePosition) > 3.8) return;
     if (payload.action === 'store') {
       for (const key of RESOURCE_TYPES) { player.storage[key] += player.resources[key]; player.resources[key] = 0; }
     } else if (payload.action === 'upgrade') {
