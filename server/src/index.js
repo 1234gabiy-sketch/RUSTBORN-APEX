@@ -70,7 +70,7 @@ function roomSnapshot(room) {
 }
 function sendInventory(player) {
   if (player.socketId) io.to(player.socketId).emit('world:inventory', {
-    resources: player.resources, storage: player.storage, upgrades: player.upgrades,
+    resources: player.resources, storage: player.storage, upgrades: player.upgrades, health: player.health,
   });
 }
 function broadcastRoom(room, event, payload) { io.to(room.code).emit(event, payload); }
