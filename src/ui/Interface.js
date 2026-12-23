@@ -1,9 +1,9 @@
 import { io } from 'socket.io-client';
 
 export class Interface {
-  constructor({ onStart, onExit, onSettings, onToggleView, onInteract, onBuild, onRide, onMine, onPlace }) {
+  constructor({ onStart, onExit, onSettings, onToggleView, onInteract, onBuild, onRide, onMine, onPlace, onAttack, onWeaponCycle }) {
     this.onStart = onStart; this.onExit = onExit; this.onSettings = onSettings; this.onToggleView = onToggleView;
-    this.onInteract = onInteract; this.onBuild = onBuild; this.onRide = onRide; this.onMine = onMine; this.onPlace = onPlace;
+    this.onInteract = onInteract; this.onBuild = onBuild; this.onRide = onRide; this.onMine = onMine; this.onPlace = onPlace; this.onAttack = onAttack; this.onWeaponCycle = onWeaponCycle;
     this.settings = this.readSettings();
     this.socket = null;
   }
@@ -47,9 +47,9 @@ export class Interface {
       </section>
       <section id="game-hud" class="hidden">
         <div class="hud-top"><div class="hud-logo">R:A <span>APEX</span></div><div id="status">SETOR ZERO</div><button data-action="toggle-view">VISTA</button><button data-action="exit">SAIR</button></div>
-        <div class="crosshair">+</div><div class="hud-bottom"><div><small>INTEGRIDADE</small><strong>100%</strong></div><div><small>SETOR</small><strong>ZERO</strong></div><div><small>ARMA</small><strong>EMISSOR APEX</strong></div></div>
+        <div class="crosshair">+</div><div class="hud-bottom"><div><small>INTEGRIDADE</small><strong id="health-value">100%</strong></div><div><small>SETOR</small><strong>ZERO</strong></div><div><small>ARMA</small><strong id="weapon-value">FACÃO</strong></div></div>
         <div id="touch-controls"><div id="joystick"><div id="stick-knob"></div></div><div id="look-zone"></div><button id="jump-button">JUMP</button></div>
-        <div id="players" class="players"></div><div id="sandbox-hud" class="sandbox-hud"><div class="resource-line"><span>FERRO <b id="res-ferro">12</b></span><span>COBRE <b id="res-cobre">5</b></span><span>SUCATA <b id="res-sucata">14</b></span><span>CRISTAL <b id="res-cristal">2</b></span></div><div class="upgrade-line" id="upgrade-line">VIDA 100 · BLINDAGEM 0 · VELOCIDADE 1.0 · ARMA 1</div><div class="build-line" id="build-line">B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA</div></div><div class="mobile-actions"><button data-action="interact">E · USAR</button><button data-action="build">CONSTRUIR</button><button data-action="mine">MINAR</button><button data-action="place">COLOCAR</button><button data-action="ride">F · VEÍCULO</button></div>
+        <div id="players" class="players"></div><div id="sandbox-hud" class="sandbox-hud"><div class="resource-line"><span>FERRO <b id="res-ferro">12</b></span><span>COBRE <b id="res-cobre">5</b></span><span>SUCATA <b id="res-sucata">14</b></span><span>CRISTAL <b id="res-cristal">2</b></span></div><div class="upgrade-line" id="upgrade-line">VIDA 100 · BLINDAGEM 0 · VELOCIDADE 1.0</div><div class="weapon-line" id="weapon-line">FACÃO · CORTE RÁPIDO · Q TROCAR · R ATACAR</div><div class="boss-line hidden" id="boss-line"><span id="boss-name">BOSS</span><div class="boss-track"><i id="boss-fill"></i></div></div><div class="build-line" id="build-line">B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA</div></div><div class="mobile-actions"><button data-action="interact">E · USAR</button><button data-action="build">CONSTRUIR</button><button data-action="mine">MINAR</button><button data-action="place">COLOCAR</button><button data-action="ride">F · VEÍCULO</button><button data-action="attack">ATACAR</button><button data-action="weapon">PRÓXIMA ARMA</button></div>
       </section>
       <div id="toast" class="toast hidden"></div>`;
     this.root.addEventListener('click', (e) => {
@@ -78,6 +78,8 @@ export class Interface {
     if (action === 'ride') this.onRide?.();
     if (action === 'mine') this.onMine?.();
     if (action === 'place') this.onPlace?.();
+    if (action === 'attack') this.onAttack?.();
+    if (action === 'weapon') this.onWeaponCycle?.();
     if (action === 'exit') { this.onExit(); this.disconnectBrowserSocket(); this.show('main-menu'); }
     if (action === 'save-settings') {
       this.settings = { volume: Number(this.root.querySelector('#volume').value), sensitivity: Number(this.root.querySelector('#sensitivity').value), quality: this.root.querySelector('#quality').value };
@@ -118,7 +120,12 @@ export class Interface {
   }
   setGameState(state = {}) {
     if (state.resources) for (const [key, value] of Object.entries(state.resources)) { const el = this.root.querySelector('#res-' + key); if (el) el.textContent = value; }
-    if (state.upgrades) { const u = state.upgrades; this.root.querySelector('#upgrade-line').textContent = 'VIDA ' + u.vida + ' · BLINDAGEM ' + u.blindagem + ' · VELOCIDADE ' + u.velocidade.toFixed(2) + ' · ARMA ' + u.arma; }
+    if (state.upgrades) { const u = state.upgrades; this.root.querySelector('#upgrade-line').textContent = 'VIDA MÁX. ' + u.vida + ' · BLINDAGEM ' + Math.round(u.blindagem) + ' · VELOCIDADE ' + u.velocidade.toFixed(2); }
+    const health=this.root.querySelector('#health-value');if(health&&state.health!==undefined)health.textContent=Math.ceil(state.health)+'%';
+    const weapon=this.root.querySelector('#weapon-value');if(weapon&&state.weapon)weapon.textContent=state.weapon;
+    const weaponLine=this.root.querySelector('#weapon-line');if(weaponLine&&state.weapon)weaponLine.textContent=state.weapon+' · '+state.weaponStyle+' · Q TROCAR · R ATACAR';
+    const bossLine=this.root.querySelector('#boss-line');if(bossLine){bossLine.classList.toggle('hidden',!state.boss);if(state.boss){this.root.querySelector('#boss-name').textContent=state.boss.name+' · '+Math.ceil(state.boss.hp)+' / '+Math.ceil(state.boss.maxHp);this.root.querySelector('#boss-fill').style.width=Math.max(0,state.boss.hp/state.boss.maxHp*100)+'%';}}
+    const status=this.root.querySelector('#status');if(status&&state.endless)status.textContent='MODO INFINITO · ONDA '+state.wave+' · BAIXAS '+state.kills;
     const build = this.root.querySelector('#build-line'); if (build) build.textContent = state.buildMode ? 'CONSTRUÇÃO ATIVA · ' + state.buildType.toUpperCase() + ' · CLIQUE PARA COLOCAR' : 'B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA';
     const ride = this.root.querySelector('[data-action="ride"]'); if (ride) ride.textContent = state.vehicle ? 'SAIR DO ' + state.vehicle.toUpperCase() : 'F · VEÍCULO';
   }
