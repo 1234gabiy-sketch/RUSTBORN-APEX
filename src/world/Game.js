@@ -69,7 +69,7 @@ export class Game {
   buildWorld() {
     this.scene.add(new THREE.HemisphereLight(0xc9d9e3, 0x40372c, 2));
     const sun = new THREE.DirectionalLight(0xffdfb0, 3.2);
-    sun.position.set(-24, 38, 18); sun.castShadow = true; sun.shadow.mapSize.set(this.isMobile()?512:1024, this.isMobile()?512:1024);
+    sun.position.set(-24, 38, 18); sun.castShadow = true; sun.shadow.mapSize.set(this.isMobile()?512:2048, this.isMobile()?512:2048);
     sun.shadow.camera.left = -75; sun.shadow.camera.right = 75; sun.shadow.camera.top = 75; sun.shadow.camera.bottom = -75;
     this.scene.add(sun);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshStandardMaterial({ color: 0x77766b, roughness: 1 }));
@@ -700,6 +700,7 @@ export class Game {
       this.velocityY-=19*dt;this.player.position.y+=this.velocityY*dt;if(this.player.position.y<=0){this.player.position.y=0;this.velocityY=0;this.grounded=true;}
     }
     this.player.position.x=clamp(this.player.position.x,-124,124);this.player.position.z=clamp(this.player.position.z,-124,124);this.player.rotation.y=this.yaw;
+    this.weaponRig.visible=!this.thirdPerson&&!this.inVehicle;
     if(this.keys.has('KeyV')&&!this.viewKeyDown){this.viewKeyDown=true;this.toggleView();}if(!this.keys.has('KeyV'))this.viewKeyDown=false;
     this.updateCombat(dt);
     if(this.thirdPerson||this.inVehicle){const target=this.player.position.clone().add(new THREE.Vector3(0,1.55,0));const back=new THREE.Vector3(Math.sin(this.yaw),0,Math.cos(this.yaw));this.camera.position.copy(target).addScaledVector(back,this.inVehicle?6:4.8);this.camera.lookAt(target);}
