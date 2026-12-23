@@ -192,6 +192,7 @@ export class Game {
   }
   hitTarget(target) {
     if(!target?.parent)return;
+    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONECÇÃO');
     if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('combat:world:hit',{targetId:target.userData.netId,weapon:this.loadoutIndex});this.toast('ATAQUE · '+LOADOUTS[this.loadoutIndex].name);return;}
     this.damageTarget(target,LOADOUTS[this.loadoutIndex].damage*this.upgrades.arma);
   }
@@ -240,7 +241,7 @@ export class Game {
   }
   updateCombat(dt) {
     this.attackCooldown=Math.max(0,this.attackCooldown-dt);this.combatClock+=dt;
-    if(this.mode==='multi'&&!this.isRoomHost)return;
+    if(this.mode==='multi'&&(!this.socket?.connected||!this.isRoomHost))return;
     const targets=[{id:this.selfId,position:this.player.position},...([...this.remotePlayers.entries()].map(([id,mesh])=>({id,position:mesh.position})))].filter(t=>t.id);
     const nearestTarget=(origin)=>targets.map(t=>({t,d:t.position.distanceTo(origin)})).sort((a,b)=>a.d-b.d)[0]?.t;
     for(const enemy of this.enemies){
@@ -346,12 +347,14 @@ export class Game {
   }
   mine(node) {
     if(!node.parent||node.userData.kind!=='node')return;
+    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONECÇÃO');
     if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:resource:mine',{nodeId:node.userData.id,type:node.userData.type,position:node.position,pickup:false});this.toast('MINERAÇÃO ENVIADA');return;}
     node.userData.hp-=1;node.scale.multiplyScalar(.91);
     if(node.userData.hp<=0){const type=node.userData.type;this.resources[type]=(this.resources[type]||0)+ (type==='cristal'?1:3);this.scene.remove(node);this.nodes=this.nodes.filter(n=>n!==node);this.toast('+'+(type==='cristal'?1:3)+' '+type.toUpperCase());this.emitHUD();}
     else this.toast('MINERAÇÃO '+(4-node.userData.hp)+'/3');
   }
   collect(item) {
+    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONECÇÃO');
     if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:resource:mine',{nodeId:item.userData.id,type:item.userData.type,position:item.position,pickup:true});return;}
     const {type,amount}=item.userData;this.resources[type]=(this.resources[type]||0)+amount;this.scene.remove(item);this.nodes=this.nodes.filter(n=>n!==item);this.toast('+'+amount+' SUCATA');this.emitHUD();
   }
@@ -371,6 +374,7 @@ export class Game {
     else addPiece(new THREE.BoxGeometry(sx,sy,sz),x,build.type==='floor'?.1:sy/2,z);
   }
   placeBuild(){
+    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONECÇÃO');
     const cost=BUILD_COST[this.buildType];if(!this.canPay(cost))return this.toast('RECURSOS INSUFICIENTES');
     const dir=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
     const pos=this.player.position.clone().addScaledVector(dir,3.2);pos.x=Math.round(pos.x/2)*2;pos.z=Math.round(pos.z/2)*2;
@@ -379,6 +383,7 @@ export class Game {
   }
 
   interact() {
+    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONECÇÃO');
     const p=this.player.position;
     const nearest=(list,max)=>list.map(o=>({o,d:o.position.distanceTo(p)})).filter(x=>x.d<max).sort((a,b)=>a.d-b.d)[0]?.o;
     const furniture=nearest(this.furniture,3.5);
@@ -398,6 +403,7 @@ export class Game {
     this.toast('NADA INTERESSANTE POR PERTO');
   }
   toggleVehicle(target=null) {
+    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONECÇÃO');
     if(this.inVehicle){
       const vehicle=this.inVehicle;
       if(this.mode==='multi'&&this.socket?.connected)this.socket.emit('world:vehicle:exit');
