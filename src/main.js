@@ -11,6 +11,8 @@ const ui = new Interface({
   onInteract: () => game.interact(),
   onBuild: () => game.toggleBuild(),
   onRide: () => game.toggleVehicle(),
+  onMine: () => game.primaryAction(),
+  onPlace: () => game.placeBuild(),
 });
 game.onStatus = (status) => ui.setStatus(status);
 game.onPlayers = (players) => ui.setPlayers(players);
