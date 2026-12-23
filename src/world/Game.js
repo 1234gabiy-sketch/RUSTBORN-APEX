@@ -206,7 +206,7 @@ export class Game {
   }
   attack() {
     if (!this.running || this.attackCooldown>0) return;
-    const weapon=LOADOUTS[this.loadoutIndex];this.attackCooldown=weapon.cooldown;
+    const weapon=LOADOUTS[this.loadoutIndex];this.attackCooldown=weapon.cooldown;this.weaponSwing=.24;
     const origin=this.camera.position.clone(), direction=new THREE.Vector3(0,0,-1).applyQuaternion(this.camera.quaternion);
     const remote=[...this.remotePlayers.entries()].map(([id,mesh])=>({id,mesh}));
     let pvpTarget=null;
@@ -432,7 +432,9 @@ export class Game {
     this.updateCombat(dt);
     if(this.thirdPerson||this.inVehicle){const target=this.player.position.clone().add(new THREE.Vector3(0,1.55,0));const back=new THREE.Vector3(Math.sin(this.yaw),0,Math.cos(this.yaw));this.camera.position.copy(target).addScaledVector(back,this.inVehicle?6:4.8);this.camera.lookAt(target);}
     else{this.camera.position.set(this.player.position.x,this.player.position.y+1.7,this.player.position.z);this.camera.rotation.order='YXZ';this.camera.rotation.y=this.yaw;this.camera.rotation.x=this.pitch;}
-    this.weaponRig.position.y=Math.sin(performance.now()*.004)*.012;this.beacon.rotation.y+=dt*.7;
+    this.weaponRig.position.y=Math.sin(performance.now()*.004)*.012;
+    if(this.weaponSwing>0){this.weaponSwing=Math.max(0,this.weaponSwing-dt);const progress=1-this.weaponSwing/.24;this.weaponModel.rotation.x=-Math.sin(progress*Math.PI)*.72;this.weaponModel.position.z=-Math.sin(progress*Math.PI)*.12;}else{this.weaponModel.rotation.x=0;this.weaponModel.position.z=0;}
+    this.beacon.rotation.y+=dt*.7;
     for(const bot of this.npcs){const t=performance.now()*.00025+bot.userData.phase;bot.position.x=bot.userData.origin.x+Math.sin(t)*2.5;bot.position.z=bot.userData.origin.z+Math.cos(t*.8)*2.5;bot.rotation.y=Math.sin(t)*.5;}
     if(this.socket?.connected){this.networkTick=(this.networkTick||0)+dt;if(this.networkTick>.05){this.networkTick=0;this.socket.emit('player:update',{position:this.camera.position,rotation:this.yaw,weaponLevel:this.upgrades.arma});}}
   }
