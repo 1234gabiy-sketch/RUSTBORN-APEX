@@ -182,7 +182,10 @@ export class Game {
     this.enemyMaterials = {
       body: new THREE.MeshStandardMaterial({ color: 0x6c7776, metalness: .72, roughness: .42 }),
       hostile: new THREE.MeshStandardMaterial({ color: 0x733c32, metalness: .65, roughness: .35 }),
-      glow: new THREE.MeshStandardMaterial({ color: 0xff593d, emissive: 0x9b160b, emissiveIntensity: 1.8 })
+      glow: new THREE.MeshStandardMaterial({ color: 0xff593d, emissive: 0x9b160b, emissiveIntensity: 1.8 }),
+      plate: new THREE.MeshStandardMaterial({ color: 0x343e42, metalness: .88, roughness: .26 }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x151c1f, metalness: .72, roughness: .48 }),
+      copper: new THREE.MeshStandardMaterial({ color: 0xa45a36, metalness: .7, roughness: .32 })
     };
   }
   spawnEnemy(seed = 0) {
@@ -192,9 +195,14 @@ export class Game {
     body.position.y=1.05; body.castShadow=true; group.add(body);
     const head = new THREE.Mesh(new THREE.SphereGeometry(heavy?.38:.28,12,10),this.enemyMaterials.hostile); head.position.y=1.82; group.add(head);
     const eyes = new THREE.Mesh(new THREE.BoxGeometry(.34,.08,.08),this.enemyMaterials.glow); eyes.position.set(0,1.84,-.27); group.add(eyes);
+    const chestPlate=new THREE.Mesh(new THREE.BoxGeometry(heavy?.72:.48,heavy?.62:.5,.14),this.enemyMaterials.plate);chestPlate.position.set(0,1.14,-.3);group.add(chestPlate);
+    const reactor=new THREE.Mesh(new THREE.CylinderGeometry(heavy?.19:.14,heavy?.19:.14,.1,16),this.enemyMaterials.glow);reactor.rotation.x=Math.PI/2;reactor.position.set(0,1.16,-.4);group.add(reactor);
+    for(const side of [-1,1]){const shoulder=new THREE.Mesh(new THREE.SphereGeometry(heavy?.3:.23,12,10),this.enemyMaterials.copper);shoulder.position.set(side*(heavy?.64:.46),1.48,0);shoulder.scale.set(1,.72,1);group.add(shoulder);const knee=new THREE.Mesh(new THREE.BoxGeometry(.28,.22,.12),this.enemyMaterials.plate);knee.position.set(side*.2,.52,-.14);group.add(knee);}
+    const antenna=new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,.42,6),this.enemyMaterials.copper);antenna.position.set(.2,2.2,0);group.add(antenna);
+    const antennaTip=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),this.enemyMaterials.glow);antennaTip.position.set(.2,2.43,0);group.add(antennaTip);
     const armGeo = new THREE.BoxGeometry(.18,.68,.2), legGeo = new THREE.BoxGeometry(.22,.72,.24);
-    const arms = [-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*(heavy?.62:.43),1.25,0);const arm=new THREE.Mesh(armGeo,this.enemyMaterials.hostile);arm.position.y=-.28;arm.castShadow=true;pivot.add(arm);group.add(pivot);return pivot;});
-    const legs = [-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*.2,.68,0);const leg=new THREE.Mesh(legGeo,this.enemyMaterials.body);leg.position.y=-.28;leg.castShadow=true;pivot.add(leg);group.add(pivot);return pivot;});
+    const arms = [-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*(heavy?.62:.43),1.25,0);const arm=new THREE.Mesh(armGeo,this.enemyMaterials.hostile);arm.position.y=-.28;arm.castShadow=true;pivot.add(arm);const forearm=new THREE.Mesh(new THREE.BoxGeometry(.2,.34,.23),this.enemyMaterials.plate);forearm.position.set(0,-.62,-.02);pivot.add(forearm);const claw=new THREE.Mesh(new THREE.ConeGeometry(.12,.28,6),this.enemyMaterials.copper);claw.position.set(0,-.91,-.06);claw.rotation.x=-Math.PI/2;pivot.add(claw);group.add(pivot);return pivot;});
+    const legs = [-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*.2,.68,0);const leg=new THREE.Mesh(legGeo,this.enemyMaterials.body);leg.position.y=-.28;leg.castShadow=true;pivot.add(leg);const foot=new THREE.Mesh(new THREE.BoxGeometry(.3,.16,.42),this.enemyMaterials.plate);foot.position.set(0,-.61,-.08);pivot.add(foot);group.add(pivot);return pivot;});
     group.position.set(this.player.position.x + Math.sin(seed*8+this.kills)*18,0,this.player.position.z - 22 - (seed%4)*5);
     group.userData={kind:'enemy',netId:'enemy-'+(this.nextEnemyId=(this.nextEnemyId||0)+1),hp:(heavy?95:55)* (DIFFICULTY_SCALE[this.difficulty]||1),maxHp:(heavy?95:55)*(DIFFICULTY_SCALE[this.difficulty]||1),damage:(heavy?15:9)*(DIFFICULTY_SCALE[this.difficulty]||1),speed:heavy?2.1:3.1,attack:0,heavy,animationParts:{body,head,arms,legs,phase:seed*.7}};
     this.scene.add(group);this.enemies.push(group);
