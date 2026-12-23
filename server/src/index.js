@@ -23,7 +23,7 @@ function publicRoom(room) {
     code: room.code,
     difficulty: room.difficulty,
     pvp: room.pvp,
-    players: [...room.players.values()].map(({ id, name, position, rotation }) => ({ id, name, position, rotation })),
+    players: [...room.players.values()].map(({ id, name, position, rotation, loadoutIndex, health }) => ({ id, name, position, rotation, loadoutIndex, health })),
     count: room.players.size,
     maxPlayers: 10,
   };
@@ -83,7 +83,9 @@ io.on('connection', (socket) => {
 
 function joinRoom(socket, room, requestedName) {
   const name = String(requestedName ?? 'PILOTO').trim().slice(0, 18) || 'PILOTO';
-  const player = { id: socket.id, name, position: { x: 0, y: 1.7, z: 0 }, rotation: 0 };
+  const used = new Set([...room.players.values()].map((p) => p.loadoutIndex));
+  let loadoutIndex = 0; while (used.has(loadoutIndex) && loadoutIndex < 10) loadoutIndex++;
+  const player = { id: socket.id, name, position: { x: 0, y: 1.7, z: 7 }, rotation: 0, loadoutIndex, health: 100, lastAttackAt: 0 };
   room.players.set(socket.id, player);
   socket.data.roomCode = room.code;
   socket.join(room.code);
