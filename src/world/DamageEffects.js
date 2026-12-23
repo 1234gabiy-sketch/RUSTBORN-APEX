@@ -9,7 +9,7 @@ export class DamageEffects {
   constructor(scene) {
     this.scene = scene;
     this.particles = [];
-    this.markCount = new WeakMap();
+    this.detachedParts = [];
     this.materials = {
       groove: new THREE.MeshStandardMaterial({ color: 0x171b1c, metalness: 0.72, roughness: 0.42 }),
       edge: new THREE.MeshStandardMaterial({ color: 0xa94e3d, metalness: 0.62, roughness: 0.3, emissive: 0x35100a, emissiveIntensity: 0.35 }),
@@ -82,11 +82,41 @@ export class DamageEffects {
     }
 
     marks.push(mark);
+    if ((style === 'slash' || style === 'tear' || style === 'plasma') && marks.length % 3 === 0) {
+      this._severLimb(target);
+    }
     while (marks.length > 14) {
       const old = marks.shift();
       old.parent?.remove(old);
       old.traverse((node) => { if (node.isMesh) node.geometry.dispose(); });
     }
+  }
+
+  _severLimb(target) {
+    const parts = target.userData.animationParts;
+    if (!parts) return;
+    const candidates = [...(parts.arms || []), ...(parts.legs || [])].filter((limb) => !limb.userData.severed);
+    const limb = candidates[0];
+    if (!limb) return;
+    target.updateMatrixWorld(true);
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    limb.getWorldPosition(position);
+    limb.getWorldQuaternion(quaternion);
+    limb.getWorldScale(scale);
+    limb.parent?.remove(limb);
+    this.scene.add(limb);
+    limb.position.copy(position);
+    limb.quaternion.copy(quaternion);
+    limb.scale.copy(scale);
+    limb.userData.severed = true;
+    limb.userData.velocity = new THREE.Vector3((Math.random() - .5) * 2, 2.2 + Math.random() * 1.2, (Math.random() - .5) * 2);
+    limb.userData.life = 4;
+    this.detachedParts.push(limb);
+    if (parts.arms) parts.arms = parts.arms.filter((item) => item !== limb);
+    if (parts.legs) parts.legs = parts.legs.filter((item) => item !== limb);
+    this._particles(position, 8, 0x9b4435, .55);
   }
 
   _particles(origin, count, color, life) {
@@ -109,6 +139,25 @@ export class DamageEffects {
   }
 
   update(dt) {
+    for (let i = this.detachedParts.length - 1; i >= 0; i--) {
+      const limb = this.detachedParts[i];
+      limb.userData.life -= dt;
+      limb.position.addScaledVector(limb.userData.velocity, dt);
+      limb.userData.velocity.y -= 9.2 * dt;
+      limb.rotation.x += dt * 3.5;
+      limb.rotation.z += dt * 2.1;
+      if (limb.position.y < .12) {
+        limb.position.y = .12;
+        limb.userData.velocity.y *= -.22;
+        limb.userData.velocity.x *= .72;
+        limb.userData.velocity.z *= .72;
+      }
+      if (limb.userData.life <= 0) {
+        this.scene.remove(limb);
+        limb.traverse((node) => { if (node.isMesh) node.geometry.dispose(); });
+        this.detachedParts.splice(i, 1);
+      }
+    }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const particle = this.particles[i];
       particle.userData.life -= dt;
@@ -131,6 +180,8 @@ export class DamageEffects {
       particle.material.dispose();
     }
     this.particles.length = 0;
+    for (const limb of this.detachedParts) this.scene.remove(limb);
+    this.detachedParts.length = 0;
     Object.values(this.materials).forEach((material) => material.dispose());
   }
 }
