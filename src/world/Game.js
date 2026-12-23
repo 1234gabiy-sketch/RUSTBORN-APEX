@@ -97,7 +97,7 @@ export class Game {
   buildPlayer() {
     this.player=new THREE.Group();
     const armor=new THREE.MeshStandardMaterial({color:0x303b40,metalness:.78,roughness:.32});
-    const trim=new THREE.MeshStandardMaterial({color:0xb65a32,metalness:.55,roughness:.38});
+    const trim=new THREE.MeshStandardMaterial({color:0xb65a32,metalness:.55,roughness:.38});this.helmetAccent=trim;
     const visor=new THREE.MeshStandardMaterial({color:0x111f28,metalness:.8,roughness:.12,emissive:0x12313a,emissiveIntensity:.8});
     const part=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;this.player.add(m);return m;};
     part(new THREE.BoxGeometry(.85,.95,.48),armor,0,1.15,0);part(new THREE.BoxGeometry(.3,.75,.32),armor,-.26,.32,0);part(new THREE.BoxGeometry(.3,.75,.32),armor,.26,.32,0);
@@ -123,6 +123,7 @@ export class Game {
   setLoadout(index, notify = true) {
     this.loadoutIndex = ((index % LOADOUTS.length) + LOADOUTS.length) % LOADOUTS.length;
     const loadout = LOADOUTS[this.loadoutIndex];
+    if(this.helmetAccent){this.helmetAccent.color.setHex(loadout.color);this.helmetAccent.emissive.setHex(loadout.color);this.helmetAccent.emissiveIntensity=.22;}
     if (this.weaponModel) {
       this.weaponModel.clear();
       const metal = new THREE.MeshStandardMaterial({ color: 0x34434a, metalness: .8, roughness: .25 });
@@ -209,7 +210,7 @@ export class Game {
       const targets=[...this.enemies,...(this.boss?[this.boss]:[])];
       if (weapon.kind==='melee') {
         const target=targets.map(o=>({o,d:o.position.distanceTo(this.player.position)})).filter(v=>v.d<=weapon.range).sort((a,b)=>a.d-b.d)[0]?.o;
-        if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.damageTarget(target,weapon.damage);else this.toast(weapon.style);}
+        if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.damageTarget(target,weapon.damage*this.upgrades.arma);else this.toast(weapon.style);}
         else this.toast(weapon.style);
       } else {
         this.combatRaycaster ||= new THREE.Raycaster();
@@ -396,7 +397,7 @@ export class Game {
     this.socket.on('disconnect',()=>this.onStatus?.('LIGAÇÃO PERDIDA · A TENTAR RECUPERAR'));
   }
   syncRemotePlayers(players=[]){for(const p of players)if(p.id!==this.selfId)this.addRemotePlayer(p);}
-  addRemotePlayer(p){if(this.remotePlayers.has(p.id))return;const mesh=new THREE.Group();const color=LOADOUTS[p.loadoutIndex||0].color;const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.25,.42),new THREE.MeshStandardMaterial({color,metalness:.7}));body.position.y=1.05;mesh.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),new THREE.MeshStandardMaterial({color:0x9b5937,metalness:.5}));head.position.y=1.95;mesh.add(head);mesh.position.set(p.position?.x||0,0,p.position?.z||0);mesh.userData.playerId=p.id;this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);}
+  addRemotePlayer(p){if(this.remotePlayers.has(p.id))return;const mesh=new THREE.Group();const color=LOADOUTS[p.loadoutIndex||0].color;const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.25,.42),new THREE.MeshStandardMaterial({color,metalness:.7}));body.position.y=1.05;mesh.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.25,emissive:color,emissiveIntensity:.12}));head.position.y=1.95;mesh.add(head);mesh.position.set(p.position?.x||0,0,p.position?.z||0);mesh.userData.playerId=p.id;this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);}
   disconnect(){if(this.socket){this.socket.removeAllListeners();this.socket.disconnect();this.socket=null;}for(const mesh of this.remotePlayers.values())this.scene.remove(mesh);this.remotePlayers.clear();this.roomCode=null;}
   look(dx,dy){const s=Number(this.settings.sensitivity)||1;this.yaw-=dx*.002*s;this.pitch=clamp(this.pitch-dy*.002*s,-1.35,1.35);}
   jump(){if(this.grounded&&!this.inVehicle){this.velocityY=7.2;this.grounded=false;}}
@@ -422,7 +423,7 @@ export class Game {
     else{this.camera.position.set(this.player.position.x,this.player.position.y+1.7,this.player.position.z);this.camera.rotation.order='YXZ';this.camera.rotation.y=this.yaw;this.camera.rotation.x=this.pitch;}
     this.weaponRig.position.y=Math.sin(performance.now()*.004)*.012;this.beacon.rotation.y+=dt*.7;
     for(const bot of this.npcs){const t=performance.now()*.00025+bot.userData.phase;bot.position.x=bot.userData.origin.x+Math.sin(t)*2.5;bot.position.z=bot.userData.origin.z+Math.cos(t*.8)*2.5;bot.rotation.y=Math.sin(t)*.5;}
-    if(this.socket?.connected){this.networkTick=(this.networkTick||0)+dt;if(this.networkTick>.05){this.networkTick=0;this.socket.emit('player:update',{position:this.camera.position,rotation:this.yaw});}}
+    if(this.socket?.connected){this.networkTick=(this.networkTick||0)+dt;if(this.networkTick>.05){this.networkTick=0;this.socket.emit('player:update',{position:this.camera.position,rotation:this.yaw,weaponLevel:this.upgrades.arma});}}
   }
   animate=()=>{requestAnimationFrame(this.animate);const dt=Math.min(this.clock.getDelta(),.05);this.update(dt);this.renderer.render(this.scene,this.camera);};
 }
