@@ -310,17 +310,80 @@ export class Game {
   }
 
   buildVehicles() {
-    const make=(kind,x,z,color)=>{
-      const group=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(kind==='buggy'?2.4:1.05,.65,kind==='buggy'?3.2:2.5),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.38}));body.position.y=.85;body.castShadow=true;group.add(body);
-      const cabin=new THREE.Mesh(new THREE.BoxGeometry(kind==='buggy'?1.65:.72,.65,kind==='buggy'?1.35:.8),new THREE.MeshStandardMaterial({color:0x18272c,metalness:.7,roughness:.2}));cabin.position.set(0,1.45,-.15);group.add(cabin);
-      const wheelGeo=new THREE.CylinderGeometry(kind==='buggy'?.48:.35,kind==='buggy'?.48:.35,.28,12);const wheelMat=new THREE.MeshStandardMaterial({color:0x171b1c,roughness:.9});
-      const positions=kind==='buggy'?[[-1.15,.48,-1],[1.15,.48,-1],[-1.15,.48,1],[1.15,.48,1]]:[[ -.55,.42,-.8],[.55,.42,-.8],[0,.42,1]];
-      for(const [wx,wy,wz] of positions){const w=new THREE.Mesh(wheelGeo,wheelMat);w.rotation.z=Math.PI/2;w.position.set(wx,wy,wz);group.add(w);}
-      group.position.set(x,0,z);group.userData={id:kind==='moto'?'moto-0':'buggy-1',kind,speed:0,occupied:false,origin:new THREE.Vector3(x,0,z)};this.scene.add(group);this.vehicles.push(group);
+    const metal = new THREE.MeshStandardMaterial({ color: 0x303a3d, metalness: .82, roughness: .3 });
+    const frame = new THREE.MeshStandardMaterial({ color: 0x8c4b31, metalness: .68, roughness: .34 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x111516, roughness: .94 });
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0x29414a, metalness: .45, roughness: .16, transparent: true, opacity: .78, clearcoat: 1 });
+    const lamp = new THREE.MeshStandardMaterial({ color: 0xffd49a, emissive: 0xff8a35, emissiveIntensity: 2.2 });
+    const makePart = (parent, geometry, material, position, rotation = null) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...position);
+      if (rotation) mesh.rotation.set(...rotation);
+      mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+      return mesh;
     };
-    make('moto',-7,13,0xc16a3d);make('buggy',9,15,0x64746c);
+    const make = (kind, x, z, color) => {
+      const group = new THREE.Group();
+      const wheels = [], frontWheels = [];
+      const bodyMaterial = new THREE.MeshStandardMaterial({ color, metalness: .72, roughness: .31 });
+      let chassis;
+      if (kind === 'buggy') {
+        chassis = makePart(group, new THREE.BoxGeometry(2.15, .38, 3.25), bodyMaterial, [0, .83, 0]);
+        makePart(group, new THREE.BoxGeometry(1.7, .42, 1.15), bodyMaterial, [0, 1.18, -.82]);
+        makePart(group, new THREE.BoxGeometry(1.62, .08, .95), glass, [0, 1.67, -.12]);
+        // Gaiola de proteção e barras laterais.
+        for (const side of [-1, 1]) {
+          makePart(group, new THREE.BoxGeometry(.12, 1.45, .12), frame, [side * .82, 1.48, -.68], [0, 0, side * -.08]);
+          makePart(group, new THREE.BoxGeometry(.12, 1.45, .12), frame, [side * .82, 1.48, .72], [0, 0, side * .08]);
+          makePart(group, new THREE.BoxGeometry(.12, .12, 1.55), frame, [side * .82, 2.18, .02]);
+          makePart(group, new THREE.BoxGeometry(.16, .22, .12), lamp, [side * .63, .98, -1.68]);
+          makePart(group, new THREE.BoxGeometry(.12, .35, .9), metal, [side * 1.08, .76, .1]);
+        }
+        makePart(group, new THREE.BoxGeometry(1.95, .18, .18), metal, [0, .62, -1.73]);
+        makePart(group, new THREE.BoxGeometry(1.8, .14, .2), metal, [0, .62, 1.68]);
+        makePart(group, new THREE.BoxGeometry(.62, .45, .55), metal, [-.42, 1.18, .35]);
+        makePart(group, new THREE.BoxGeometry(.62, .45, .55), metal, [.42, 1.18, .35]);
+        const wheelGeo = new THREE.CylinderGeometry(.49, .49, .34, 18);
+        for (const [wx, wz, front] of [[-1.17,-1.05,true],[1.17,-1.05,true],[-1.17,1.05,false],[1.17,1.05,false]]) {
+          const pivot = new THREE.Group(); pivot.position.set(wx, .5, wz); group.add(pivot);
+          const wheel = makePart(pivot, wheelGeo, rubber, [0,0,0], [0,0,Math.PI/2]);
+          makePart(pivot, new THREE.CylinderGeometry(.2,.2,.355,12), metal, [0,0,0], [0,0,Math.PI/2]);
+          wheels.push({ mesh: wheel, radius: .49 });
+          if (front) frontWheels.push(pivot);
+        }
+      } else {
+        chassis = makePart(group, new THREE.BoxGeometry(.52, .34, 1.72), bodyMaterial, [0, .91, .05]);
+        makePart(group, new THREE.SphereGeometry(.43, 16, 12), bodyMaterial, [0, 1.18, -.28]);
+        makePart(group, new THREE.BoxGeometry(.48, .16, .68), metal, [0, 1.32, .42]);
+        makePart(group, new THREE.BoxGeometry(.16, .2, .54), metal, [0, 1.34, -1.02]);
+        makePart(group, new THREE.BoxGeometry(.3, .12, .12), lamp, [0, 1.2, -1.25]);
+        makePart(group, new THREE.CylinderGeometry(.055,.075,.9,8), frame, [.31, .87, -.86], [0,0,-.2]);
+        makePart(group, new THREE.CylinderGeometry(.055,.075,.9,8), frame, [-.31, .87, -.86], [0,0,.2]);
+        makePart(group, new THREE.BoxGeometry(.82,.08,.12), metal, [0, 1.45, -.85]);
+        makePart(group, new THREE.CylinderGeometry(.07,.1,.78,8), metal, [.34,.75,.68], [Math.PI/2,0,0]);
+        makePart(group, new THREE.BoxGeometry(.12,.12,.65), frame, [.32,.58,.5]);
+        const wheelGeo = new THREE.CylinderGeometry(.38,.38,.2,18);
+        for (const wz of [-.9, .92]) {
+          const pivot = new THREE.Group(); pivot.position.set(0,.42,wz); group.add(pivot);
+          const wheel = makePart(pivot, wheelGeo, rubber, [0,0,0], [0,0,Math.PI/2]);
+          makePart(pivot, new THREE.CylinderGeometry(.13,.13,.22,12), metal, [0,0,0], [0,0,Math.PI/2]);
+          wheels.push({ mesh: wheel, radius: .38 });
+          if (wz < 0) frontWheels.push(pivot);
+        }
+        makePart(group, new THREE.BoxGeometry(.13,.48,.12), frame, [0,.82,-.92]);
+      }
+      group.position.set(x,0,z);
+      group.userData = {
+        id: kind === 'moto' ? 'moto-0' : 'buggy-1', kind, speed: 0,
+        occupied: false, origin: new THREE.Vector3(x,0,z), chassis, wheels, frontWheels,
+        maxSpeed: kind === 'buggy' ? 19 : 15, acceleration: kind === 'buggy' ? 12 : 10,
+        turnRate: kind === 'buggy' ? 1.65 : 2.05,
+      };
+      this.scene.add(group); this.vehicles.push(group);
+    };
+    make('moto', -7, 13, 0xc16a3d);
+    make('buggy', 9, 15, 0x64746c);
   }
-
   bindWorldActions() {
     this.raycaster=new THREE.Raycaster();this.center=new THREE.Vector2(0,0);
     this.canvas.addEventListener('mousedown',(e)=>{if(e.button===0&&this.running&&!this.isMobile())this.primaryAction();});
@@ -415,7 +478,7 @@ export class Game {
     const vehicle=target||this.vehicles.map(v=>({v,d:v.position.distanceTo(this.player.position)})).filter(x=>x.d<4).sort((a,b)=>a.d-b.d)[0]?.v;
     if(!vehicle)return this.toast('APROXIMA-TE DE UMA MOTO OU BUGGY');
     if(vehicle.userData.occupied)return this.toast('VEÍCULO OCUPADO');
-    const occupy=()=>{vehicle.userData.occupied=true;this.inVehicle=vehicle;this.toast('A CONDUZIR: '+vehicle.userData.kind.toUpperCase()+' · WASD / JOYSTICK');this.emitHUD();};
+    const occupy=()=>{vehicle.userData.occupied=true;vehicle.userData.speed=0;vehicle.rotation.y=this.yaw;this.inVehicle=vehicle;this.player.position.copy(vehicle.position);this.toast('A CONDUZIR: '+vehicle.userData.kind.toUpperCase()+' · W/S ACELERAR/TRAVAR · A/D VIRAR');this.emitHUD();};
     if(this.mode==='multi'&&this.socket?.connected){
       this.socket.emit('world:vehicle:enter',{vehicleId:vehicle.userData.id},(reply)=>{if(reply?.ok)occupy();else this.toast(reply?.error||'VEÍCULO INDISPONÍVEL');});
       return;
@@ -543,8 +606,27 @@ export class Game {
     const move=new THREE.Vector3();if(this.keys.has('KeyW')||this.input.moveY<-.15)move.add(forward);if(this.keys.has('KeyS')||this.input.moveY>.15)move.sub(forward);if(this.keys.has('KeyD')||this.input.moveX>.15)move.add(right);if(this.keys.has('KeyA')||this.input.moveX<-.15)move.sub(right);
     if(move.lengthSq())move.normalize();
     if(this.inVehicle){
-      const speed=this.inVehicle.userData.kind==='buggy'?13:10;this.inVehicle.position.addScaledVector(move,speed*dt);if(move.lengthSq())this.inVehicle.rotation.y=this.yaw;
-      this.player.position.copy(this.inVehicle.position);
+      const vehicle = this.inVehicle, data = vehicle.userData;
+      const throttle = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0) - this.input.moveY;
+      const steering = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0) + this.input.moveX;
+      const speedLimit = data.maxSpeed || (data.kind === 'buggy' ? 19 : 15);
+      data.speed = clamp((data.speed || 0) + throttle * (data.acceleration || 11) * dt, -speedLimit * .42, speedLimit);
+      data.speed *= Math.exp(-(Math.abs(throttle) > .05 ? 0.42 : 1.35) * dt);
+      const grip = clamp(Math.abs(data.speed) / 3.5, 0, 1);
+      vehicle.rotation.y -= steering * (data.turnRate || 1.8) * grip * dt * (data.speed < 0 ? -1 : 1);
+      const vehicleForward = new THREE.Vector3(-Math.sin(vehicle.rotation.y), 0, -Math.cos(vehicle.rotation.y));
+      const nextPosition = vehicle.position.clone().addScaledVector(vehicleForward, data.speed * dt);
+      nextPosition.x = clamp(nextPosition.x, -124, 124);
+      nextPosition.z = clamp(nextPosition.z, -124, 124);
+      vehicle.position.copy(nextPosition);
+      this.yaw = vehicle.rotation.y;
+      this.player.position.copy(vehicle.position);
+      if (data.chassis) {
+        data.chassis.rotation.z = -steering * grip * (data.kind === 'moto' ? .16 : .055);
+        data.chassis.rotation.x = throttle < -.1 ? -.035 : throttle > .1 ? .025 : 0;
+      }
+      for (const wheel of data.wheels || []) wheel.mesh.rotation.x += data.speed * dt / wheel.radius;
+      for (const pivot of data.frontWheels || []) pivot.rotation.y = steering * .42;
     }else{
       move.multiplyScalar((7.5*this.upgrades.velocidade)*dt);this.player.position.add(move);
       this.velocityY-=19*dt;this.player.position.y+=this.velocityY*dt;if(this.player.position.y<=0){this.player.position.y=0;this.velocityY=0;this.grounded=true;}
