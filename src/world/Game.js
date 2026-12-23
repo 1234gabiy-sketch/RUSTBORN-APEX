@@ -367,7 +367,7 @@ export class Game {
     const nearest=(list,max)=>list.map(o=>({o,d:o.position.distanceTo(p)})).filter(x=>x.d<max).sort((a,b)=>a.d-b.d)[0]?.o;
     const furniture=nearest(this.furniture,3.5);
     if(furniture){const kind=furniture.userData.kind;
-      if(kind==='bancada'){if(this.resources.ferro>=2&&this.resources.sucata>=2){this.resources.ferro-=2;this.resources.sucata-=2;this.upgrades.arma++;this.toast('EMISSOR APEX MELHORADO · NÍVEL '+this.upgrades.arma);}else this.toast('MELHORIA: 2 FERRO + 2 SUCATA');}
+      if(kind==='bancada'){if(this.upgrades.arma>=20)this.toast('ARSENAL NO NÍVEL MÁXIMO');else if(this.resources.ferro>=2&&this.resources.sucata>=2){this.resources.ferro-=2;this.resources.sucata-=2;this.upgrades.arma++;this.toast('ARSENAL COMPLETO MELHORADO · TODAS AS ARMAS NÍVEL '+this.upgrades.arma);}else this.toast('MELHORIA GLOBAL: 2 FERRO + 2 SUCATA');}
       if(kind==='bau'){for(const k of MATERIALS){this.storage[k]+=this.resources[k];this.resources[k]=0;}this.toast('RECURSOS GUARDADOS NO BAÚ');}
       if(kind==='estacao'){if(this.resources.cobre>=2&&this.resources.cristal>=1){this.resources.cobre-=2;this.resources.cristal--;this.upgrades.vida+=25;this.upgrades.blindagem+=10;this.health=Math.min(this.upgrades.vida,this.health+25);this.toast('BLINDAGEM E VIDA MELHORADAS');}else if(this.resources.sucata>=5){this.resources.sucata-=5;this.upgrades.velocidade+=.15;this.toast('MOTORES DE MOVIMENTO MELHORADOS');}else this.toast('UPGRADE: 2 COBRE + 1 CRISTAL OU 5 SUCATA');}
       this.emitHUD();return;
