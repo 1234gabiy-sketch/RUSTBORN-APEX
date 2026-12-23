@@ -101,24 +101,44 @@ export class Game {
 
   buildPlayer() {
     this.player=new THREE.Group();
-    const armor=new THREE.MeshStandardMaterial({color:0x303b40,metalness:.78,roughness:.32});
-    const trim=new THREE.MeshStandardMaterial({color:0xb65a32,metalness:.55,roughness:.38});this.helmetAccent=trim;
-    const visor=new THREE.MeshStandardMaterial({color:0x111f28,metalness:.8,roughness:.12,emissive:0x12313a,emissiveIntensity:.8});
-    const part=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;this.player.add(m);return m;};
-    part(new THREE.BoxGeometry(.85,.95,.48),armor,0,1.15,0);part(new THREE.BoxGeometry(.3,.75,.32),armor,-.26,.32,0);part(new THREE.BoxGeometry(.3,.75,.32),armor,.26,.32,0);
-    part(new THREE.SphereGeometry(.42,20,16),armor,0,2,0);part(new THREE.BoxGeometry(.58,.23,.13),trim,0,2.08,-.34);part(new THREE.BoxGeometry(.46,.13,.08),visor,0,1.98,-.405);
-    for(const side of [-1,1]){part(new THREE.CylinderGeometry(.13,.13,.72,10),armor,side*.58,1.2,0);part(new THREE.SphereGeometry(.17,12,10),trim,side*.58,.82,0);}
+    const armor=new THREE.MeshStandardMaterial({color:0x303b40,metalness:.82,roughness:.28});
+    const trim=new THREE.MeshStandardMaterial({color:0xb65a32,metalness:.62,roughness:.3});
+    this.helmetAccent=trim;
+    const visor=new THREE.MeshStandardMaterial({color:0x111f28,metalness:.86,roughness:.1,emissive:0x12313a,emissiveIntensity:1});
+    const joint=new THREE.MeshStandardMaterial({color:0x141b1e,metalness:.88,roughness:.34});
+    const part=(parent,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
+    const torso=part(this.player,new THREE.BoxGeometry(.84,.9,.48),armor,0,1.22,0);
+    part(this.player,new THREE.BoxGeometry(.66,.28,.4),joint,0,.68,0);
+    part(this.player,new THREE.BoxGeometry(.22,.68,.22),trim,0,1.2,-.26);
+    const head=part(this.player,new THREE.SphereGeometry(.4,24,18),armor,0,2.02,0);
+    part(this.player,new THREE.BoxGeometry(.6,.2,.16),trim,0,2.12,-.32);
+    part(this.player,new THREE.BoxGeometry(.48,.12,.08),visor,0,2.02,-.39);
+    const legs=[-1,1].map(side=>{
+      const pivot=new THREE.Group();pivot.position.set(side*.24,.62,0);this.player.add(pivot);
+      part(pivot,new THREE.BoxGeometry(.29,.72,.32),armor,0,-.34,0);
+      part(pivot,new THREE.BoxGeometry(.34,.18,.48),joint,0,-.68,-.08);
+      part(pivot,new THREE.BoxGeometry(.32,.12,.36),trim,0,-.48,-.17);
+      return pivot;
+    });
+    const arms=[-1,1].map(side=>{
+      const pivot=new THREE.Group();pivot.position.set(side*.53,1.52,0);this.player.add(pivot);
+      part(pivot,new THREE.SphereGeometry(.2,12,10),trim,0,0,0);
+      part(pivot,new THREE.BoxGeometry(.24,.56,.25),armor,0,-.34,0);
+      part(pivot,new THREE.CylinderGeometry(.13,.11,.46,10),joint,0,-.78,0);
+      part(pivot,new THREE.BoxGeometry(.2,.2,.2),trim,0,-1.04,-.02);
+      return pivot;
+    });
+    this.playerAnimation={torso,head,legs,arms,phase:0};
     this.player.position.set(0,0,7);this.scene.add(this.player);
     this.weaponRig=new THREE.Group();
-    const handMat=new THREE.MeshStandardMaterial({color:0x89979b,metalness:.75,roughness:.3});
-    const weaponMat=new THREE.MeshStandardMaterial({color:0x26373e,metalness:.8,roughness:.25,emissive:0x0b3845,emissiveIntensity:.7});
+    const handMat=new THREE.MeshStandardMaterial({color:0x89979b,metalness:.82,roughness:.26});
+    const weaponMat=new THREE.MeshStandardMaterial({color:0x26373e,metalness:.86,roughness:.22,emissive:0x0b3845,emissiveIntensity:.7});
     const hand=new THREE.Mesh(new THREE.BoxGeometry(.16,.3,.16),handMat);hand.position.set(.37,-.34,-.55);this.weaponRig.add(hand);
     const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.095,.13,.52,10),handMat);forearm.rotation.x=-.6;forearm.position.set(.38,-.18,-.35);this.weaponRig.add(forearm);
     const emitter=new THREE.Mesh(new THREE.BoxGeometry(.18,.22,.62),weaponMat);emitter.position.set(-.38,-.28,-.52);this.weaponRig.add(emitter);
     const core=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.42,12),new THREE.MeshBasicMaterial({color:0x35d9ff}));core.rotation.x=Math.PI/2;core.position.set(-.38,-.28,-.82);this.weaponRig.add(core);
-    this.camera.add(this.weaponRig);this.scene.add(this.camera); this.buildWeaponModel();
+    this.camera.add(this.weaponRig);this.scene.add(this.camera);this.buildWeaponModel();
   }
-
 
   buildWeaponModel() {
     this.weaponModel = new THREE.Group();
@@ -608,6 +628,8 @@ export class Game {
   update(dt){
     if(!this.running)return;
     this.damageEffects?.update(dt);
+    const playerMoving=this.inVehicle?Math.abs(this.inVehicle.userData.speed||0)>.35:((this.keys.has('KeyW')||this.keys.has('KeyA')||this.keys.has('KeyS')||this.keys.has('KeyD'))||Math.abs(this.input.moveX)>.15||Math.abs(this.input.moveY)>.15);
+    if(this.playerAnimation){const a=this.playerAnimation;a.phase+=dt*(this.inVehicle?5.5:8.5);const swing=playerMoving?Math.sin(a.phase):0;for(let i=0;i<a.legs.length;i++)a.legs[i].rotation.x=swing*Math.pow(-1,i)*.52;for(let i=0;i<a.arms.length;i++)a.arms[i].rotation.x=-swing*Math.pow(-1,i)*.38;a.torso.position.y=1.22+(playerMoving?Math.abs(Math.sin(a.phase*2))*.035:0);a.head.rotation.y=this.thirdPerson?0:Math.sin(a.phase*.25)*.025;}
     for(const enemy of [...this.enemies,...(this.boss?[this.boss]:[])]){
       const parts=enemy.userData.animationParts;
       if(parts){parts.phase+=dt*(enemy.userData.kind==='boss'?1.5:3.2);const swing=Math.sin(parts.phase);if(parts.body)parts.body.rotation.z=swing*.035;if(parts.head)parts.head.rotation.y=swing*.12;for(let i=0;i<(parts.arms||[]).length;i++)parts.arms[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.42;for(let i=0;i<(parts.legs||[]).length;i++)parts.legs[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.34;}
