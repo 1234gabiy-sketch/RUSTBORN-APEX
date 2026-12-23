@@ -178,7 +178,7 @@ io.on('connection', (socket) => {
     const player = room?.players.get(socket.data.playerId);
     if (!player) return;
     const position = cleanPosition(state.position);
-    if (position) { const now=Date.now(), elapsed=Math.max(.05,Math.min(.5,(now-(player.lastMoveAt||now-100))/1000)); const maxStep=(player.vehicleId?16:12)*elapsed+1.5; if(distance(player.position,position)<=maxStep){player.position=position;player.lastMoveAt=now;} }
+    if (position) { const now=Date.now(), elapsed=Math.max(.05,Math.min(.5,(now-(player.lastMoveAt||now-100))/1000)); const maxStep=(player.vehicleId?23:12)*elapsed+1.5; if(distance(player.position,position)<=maxStep){player.position=position;player.lastMoveAt=now;} }
     if (Number.isFinite(state.rotation)) player.rotation = Math.max(-Math.PI * 8, Math.min(Math.PI * 8, state.rotation));
     if (Number.isInteger(state.loadoutIndex)) player.loadoutIndex = Math.max(0, Math.min(9, state.loadoutIndex));
     socket.to(room.code).emit('player:moved', publicPlayer(player));
@@ -270,7 +270,7 @@ io.on('connection', (socket) => {
     const position = cleanPosition(payload.position);
     if (!room || !player || !vehicle || !position || room.vehicleOwners.get(vehicle.id) !== player.id) return;
     const now=Date.now(),elapsed=Math.max(.05,Math.min(.5,(now-(vehicle.lastUpdateAt||now-100))/1000));
-    if(distance(vehicle.position,position)>(vehicle.kind==='buggy'?16:13)*elapsed+1.5)return;
+    if(distance(vehicle.position,position)>(vehicle.kind==='buggy'?22:18)*elapsed+1.5)return;
     vehicle.position = position;vehicle.lastUpdateAt=now;
     vehicle.rotation = Number.isFinite(payload.rotation) ? payload.rotation : vehicle.rotation;
     broadcastRoom(room, 'world:vehicle:moved', { vehicleId: vehicle.id, position: vehicle.position, rotation: vehicle.rotation, playerId: player.id });
@@ -288,6 +288,7 @@ io.on('connection', (socket) => {
     attacker.lastAttackAt = now;
     if (distance(attacker.position, target.position) > WEAPON_RANGE[weapon]) return;
     const damage = WEAPON_DAMAGE[weapon] * attacker.weaponLevel;
+    broadcastRoom(room, 'player:impact', { targetId: target.id, weapon });
     target.health = Math.max(0, target.health - damage);
     if (target.socketId) io.to(target.socketId).emit('player:damaged', { health: target.health, damage, attacker: attacker.name });
     broadcastRoom(room, 'player:health', { id: target.id, health: target.health });
@@ -350,6 +351,7 @@ io.on('connection', (socket) => {
       || (room.combat.boss?.id === payload.targetId ? room.combat.boss : null);
     if (!target || distance(player.position, target.position) > WEAPON_RANGE[weapon] + 1.5) return;
     player.lastWorldAttackAt = now;
+    broadcastRoom(room, 'combat:world:impact', { targetId: target.id, weapon });
     target.hp = Math.max(0, target.hp - WEAPON_DAMAGE[weapon] * player.weaponLevel);
     if (target.hp <= 0) {
       room.combat.deadIds ||= new Set(); room.combat.deadIds.add(target.id);

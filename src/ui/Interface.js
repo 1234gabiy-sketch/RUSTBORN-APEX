@@ -41,13 +41,13 @@ export class Interface {
           <label>Volume geral <output id="volume-value">${this.settings.volume}%</output><input id="volume" type="range" min="0" max="100" value="${this.settings.volume}" /></label>
           <label>Sensibilidade do rato/toque <output id="sensitivity-value">${this.settings.sensitivity}</output><input id="sensitivity" type="range" min="0.2" max="3" step="0.1" value="${this.settings.sensitivity}" /></label>
           <label>Qualidade gráfica<select id="quality"><option value="baixo">Baixo</option><option value="medio">Médio</option><option value="alto">Alto</option></select></label>
-          <div class="controls-info"><b>PC</b> WASD mover · Espaço saltar · Rato olhar/atacar · Q trocar arma · R atacar · V câmara · ESC libertar rato<br/><b>MOBILE</b> Joystick mover · Arrastar lado direito olhar · ATACAR · PRÓXIMA ARMA · JUMP</div>
+          <div class="controls-info"><b>PC</b> WASD mover · Espaço saltar · Rato olhar/atacar · Q trocar arma · R atacar · V câmara · F entrar/sair do veículo<br/><b>VEÍCULOS</b> W acelerar · S travar/recuar · A/D virar<br/><b>MOBILE</b> Joystick mover/conduzir · Arrastar lado direito olhar · botões de ação</div>
           <button class="primary" data-action="save-settings">GUARDAR CONFIGURAÇÕES</button>
         </div>
       </section>
       <section id="game-hud" class="hidden">
         <div class="hud-top"><div class="hud-logo">R:A <span>APEX</span></div><div id="status">SETOR ZERO</div><button data-action="toggle-view">VISTA</button><button data-action="exit">SAIR</button></div>
-        <div class="crosshair">+</div><div class="hud-bottom"><div><small>INTEGRIDADE</small><strong id="health-value">100%</strong></div><div><small>SETOR</small><strong>ZERO</strong></div><div><small>ARMA</small><strong id="weapon-value">FACÃO</strong></div></div>
+        <div class="crosshair">+</div><div id="vehicle-hud" class="vehicle-hud hidden"><b id="vehicle-name">BUGGY</b><strong id="vehicle-speed">0 KM/H</strong><small>W/S ACELERAR/TRAVAR · A/D VIRAR</small></div><div class="hud-bottom"><div><small>INTEGRIDADE</small><strong id="health-value">100%</strong></div><div><small>SETOR</small><strong>ZERO</strong></div><div><small>ARMA</small><strong id="weapon-value">FACÃO</strong></div></div>
         <div id="touch-controls"><div id="joystick"><div id="stick-knob"></div></div><div id="look-zone"></div><button id="jump-button">JUMP</button></div>
         <div id="players" class="players"></div><div id="sandbox-hud" class="sandbox-hud"><div class="resource-line"><span>FERRO <b id="res-ferro">12</b></span><span>COBRE <b id="res-cobre">5</b></span><span>SUCATA <b id="res-sucata">14</b></span><span>CRISTAL <b id="res-cristal">2</b></span></div><div class="upgrade-line" id="upgrade-line">VIDA 100 · BLINDAGEM 0 · VELOCIDADE 1.0</div><div class="weapon-line" id="weapon-line">FACÃO · CORTE RÁPIDO · Q TROCAR · R ATACAR</div><div class="boss-line hidden" id="boss-line"><span id="boss-name">BOSS</span><div class="boss-track"><i id="boss-fill"></i></div></div><div class="build-line" id="build-line">B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA</div></div><div class="mobile-actions"><button data-action="interact">E · USAR</button><button data-action="build">CONSTRUIR</button><button data-action="mine">MINAR</button><button data-action="place">COLOCAR</button><button data-action="ride">F · VEÍCULO</button><button data-action="attack">ATACAR</button><button data-action="weapon">PRÓXIMA ARMA</button></div>
       </section>
@@ -128,6 +128,7 @@ export class Interface {
     const status=this.root.querySelector('#status');if(status&&state.endless)status.textContent='MODO INFINITO · ONDA '+state.wave+' · BAIXAS '+state.kills;
     const build = this.root.querySelector('#build-line'); if (build) build.textContent = state.buildMode ? 'CONSTRUÇÃO ATIVA · ' + state.buildType.toUpperCase() + ' · CLIQUE PARA COLOCAR' : 'B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA';
     const ride = this.root.querySelector('[data-action="ride"]'); if (ride) ride.textContent = state.vehicle ? 'SAIR DO ' + state.vehicle.toUpperCase() : 'F · VEÍCULO';
+    const vehicleHud=this.root.querySelector('#vehicle-hud');if(vehicleHud){vehicleHud.classList.toggle('hidden',!state.vehicle);if(state.vehicle){this.root.querySelector('#vehicle-name').textContent=state.vehicle.toUpperCase();this.root.querySelector('#vehicle-speed').textContent=(state.vehicleSpeed||0)+' KM/H';}}
   }
   setStatus(status) { const el = this.root.querySelector('#status'); if (el) el.textContent = status; }
   setPlayers(players = []) { const el = this.root.querySelector('#players'); if (el) el.textContent = `PILOTOS NA SALA: ${players.length}/10`; }
