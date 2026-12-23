@@ -13,6 +13,8 @@ const ui = new Interface({
   onRide: () => game.toggleVehicle(),
   onMine: () => game.primaryAction(),
   onPlace: () => game.placeBuild(),
+  onAttack: () => game.attack(),
+  onWeaponCycle: () => game.cycleWeapon(),
 });
 game.onStatus = (status) => ui.setStatus(status);
 game.onPlayers = (players) => ui.setPlayers(players);
