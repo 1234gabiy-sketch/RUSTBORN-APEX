@@ -648,7 +648,7 @@ export class Game {
     if(this.playerAnimation){const a=this.playerAnimation;a.phase+=dt*(this.inVehicle?5.5:8.5);const swing=playerMoving?Math.sin(a.phase):0;for(let i=0;i<a.legs.length;i++)a.legs[i].rotation.x=swing*Math.pow(-1,i)*.52;for(let i=0;i<a.arms.length;i++)a.arms[i].rotation.x=-swing*Math.pow(-1,i)*.38;a.torso.position.y=1.22+(playerMoving?Math.abs(Math.sin(a.phase*2))*.035:0);a.head.rotation.y=this.thirdPerson?0:Math.sin(a.phase*.25)*.025;}
     for(const mesh of this.remotePlayers.values()){
       const parts=mesh.userData.animationParts;
-      if(parts){parts.phase+=dt*4.2;const swing=Math.sin(parts.phase)*.24;for(let i=0;i<parts.arms.length;i++)parts.arms[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.3;for(let i=0;i<parts.legs.length;i++)parts.legs[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.24;parts.head.rotation.y=mesh.userData.targetRotation||0;}
+      if(parts){parts.phase+=dt*4.2;for(let i=0;i<parts.arms.length;i++)parts.arms[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.3;for(let i=0;i<parts.legs.length;i++)parts.legs[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.24;parts.head.rotation.y=Math.sin(parts.phase*.5)*.08;}
     }
     for(const enemy of [...this.enemies,...(this.boss?[this.boss]:[])]){
       const parts=enemy.userData.animationParts;
