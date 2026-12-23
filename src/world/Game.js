@@ -4,15 +4,16 @@ import { InputController } from '../controls/InputController.js';
 
 const API = import.meta.env.VITE_SERVER_URL || (location.hostname === 'localhost' ? 'http://localhost:3001' : location.origin);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const MATERIALS = ['ferro', 'cobre', 'sucata', 'cristal'];
+const BUILD_COST = { wall: { ferro: 4, sucata: 2 }, floor: { ferro: 2, sucata: 2 }, door: { ferro: 3, sucata: 3 }, window: { ferro: 2, cristal: 1 } };
 
 export class Game {
   constructor(canvas) {
     this.canvas = canvas;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x89949a);
-    this.scene.fog = new THREE.Fog(0x89949a, 38, 145);
-    this.camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 260);
-    this.camera.position.set(0, 1.7, 7);
+    this.scene.fog = new THREE.Fog(0x89949a, 42, 180);
+    this.camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 320);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
     this.renderer.setSize(innerWidth, innerHeight);
@@ -20,19 +21,18 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.clock = new THREE.Clock();
     this.keys = new Set();
-    this.yaw = 0;
-    this.pitch = 0;
-    this.velocityY = 0;
-    this.grounded = true;
-    this.running = false;
-    this.mode = 'solo';
-    this.thirdPerson = false;
-    this.remotePlayers = new Map();
+    this.yaw = 0; this.pitch = 0; this.velocityY = 0; this.grounded = true;
+    this.running = false; this.mode = 'solo'; this.thirdPerson = false;
+    this.remotePlayers = new Map(); this.resources = { ferro: 12, cobre: 5, sucata: 14, cristal: 2 };
+    this.storage = { ferro: 0, cobre: 0, sucata: 0, cristal: 0 };
+    this.upgrades = { vida: 100, blindagem: 0, velocidade: 1, energia: 100, arma: 1 };
+    this.health = 100; this.buildType = 'wall'; this.buildMode = false; this.inVehicle = null;
+    this.nodes = []; this.npcs = []; this.vehicles = []; this.furniture = [];
     this.settings = this.readSettings();
-    this.buildWorld();
-    this.buildPlayer();
+    this.buildWorld(); this.buildPlayer(); this.buildResources(); this.buildNPCs(); this.buildFurniture(); this.buildVehicles();
     this.input = new InputController(this);
-    this.bindResize();
+    this.bindResize(); this.bindWorldActions();
+    this.onHUD?.();
   }
 
   readSettings() {
@@ -47,206 +47,227 @@ export class Game {
   }
 
   buildWorld() {
-    const hemi = new THREE.HemisphereLight(0xc9d9e3, 0x40372c, 2.0);
-    this.scene.add(hemi);
+    this.scene.add(new THREE.HemisphereLight(0xc9d9e3, 0x40372c, 2));
     const sun = new THREE.DirectionalLight(0xffdfb0, 3.2);
-    sun.position.set(-24, 38, 18);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -65; sun.shadow.camera.right = 65;
-    sun.shadow.camera.top = 65; sun.shadow.camera.bottom = -65;
+    sun.position.set(-24, 38, 18); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -75; sun.shadow.camera.right = 75; sun.shadow.camera.top = 75; sun.shadow.camera.bottom = -75;
     this.scene.add(sun);
-
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ color: 0x77766b, roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; this.scene.add(ground);
-    const grid = new THREE.GridHelper(240, 120, 0x55584f, 0x68685e);
-    grid.position.y = 0.012; this.scene.add(grid);
-
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshStandardMaterial({ color: 0x77766b, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.name = 'ground'; this.scene.add(ground);
+    const grid = new THREE.GridHelper(260, 130, 0x55584f, 0x68685e); grid.position.y = .012; this.scene.add(grid);
     const mats = {
-      concrete: new THREE.MeshStandardMaterial({ color: 0x626968, roughness: 0.92 }),
-      rust: new THREE.MeshStandardMaterial({ color: 0x75452f, roughness: 0.8 }),
-      dark: new THREE.MeshStandardMaterial({ color: 0x242d30, roughness: 0.72 }),
-      yellow: new THREE.MeshStandardMaterial({ color: 0xb18a3d, roughness: 0.75 }),
+      concrete: new THREE.MeshStandardMaterial({ color: 0x626968, roughness: .92 }),
+      rust: new THREE.MeshStandardMaterial({ color: 0x75452f, roughness: .8 }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x242d30, roughness: .72 }),
+      yellow: new THREE.MeshStandardMaterial({ color: 0xb18a3d, roughness: .75 }),
     };
-    const box = (x, y, z, sx, sy, sz, mat, rot = 0) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-      mesh.position.set(x, y, z); mesh.rotation.y = rot; mesh.castShadow = true; mesh.receiveShadow = true; this.scene.add(mesh);
-      return mesh;
+    const box = (x,y,z,sx,sy,sz,mat,rot=0) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
+      mesh.position.set(x,y,z); mesh.rotation.y=rot; mesh.castShadow=true; mesh.receiveShadow=true; this.scene.add(mesh); return mesh;
     };
-    // Ruínas industriais e silos formam uma arena de exploração imediata.
-    for (let i = 0; i < 18; i++) {
-      const a = i / 18 * Math.PI * 2, r = 28 + (i % 3) * 4;
-      box(Math.cos(a) * r, 2.2, Math.sin(a) * r, 5 + (i % 2), 4.4, 4, i % 2 ? mats.concrete : mats.rust, a);
-    }
-    box(-9, 2.5, -12, 12, 5, 8, mats.dark, 0.2);
-    box(11, 1.5, -20, 7, 3, 7, mats.rust, -0.3);
-    box(0, 0.7, -4, 8, 1.4, 2, mats.yellow, 0.1);
-    for (let i = 0; i < 22; i++) {
-      const x = (Math.sin(i * 19.2) * 0.5 + 0.5) * 90 - 45;
-      const z = (Math.cos(i * 7.7) * 0.5 + 0.5) * 90 - 45;
-      const h = 1.2 + (i % 5) * 0.45;
-      box(x, h / 2, z, 1.2 + (i % 3), h, 1.2, i % 3 ? mats.concrete : mats.rust, i);
-    }
-    const beacon = new THREE.PointLight(0xff5b28, 38, 22);
-    beacon.position.set(0, 5, -5); this.scene.add(beacon);
-    const beaconMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 1.6, 8), new THREE.MeshStandardMaterial({ color: 0xff5b28, emissive: 0x7d1705, emissiveIntensity: 2 }));
-    beaconMesh.position.set(0, 2, -5); this.scene.add(beaconMesh);
-    this.beacon = beaconMesh;
+    // Três regiões visuais: deserto, charco tóxico e planalto mineral.
+    const zone = (x,z,r,color,opacity) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r,48),new THREE.MeshStandardMaterial({color,roughness:1,transparent:true,opacity,depthWrite:false}));
+      m.rotation.x=-Math.PI/2; m.position.set(x,.025,z); this.scene.add(m);
+    };
+    zone(-48,-34,32,0xc3a36a,.2); zone(48,-45,30,0x537c62,.23); zone(0,68,34,0x667c91,.2);
+    for(let i=0;i<18;i++){const a=i/18*Math.PI*2,r=28+(i%3)*4;box(Math.cos(a)*r,2.2,Math.sin(a)*r,5+(i%2),4.4,4,i%2?mats.concrete:mats.rust,a);}
+    box(-9,2.5,-12,12,5,8,mats.dark,.2); box(11,1.5,-20,7,3,7,mats.rust,-.3); box(0,.7,-4,8,1.4,2,mats.yellow,.1);
+    for(let i=0;i<28;i++){const x=(Math.sin(i*19.2)*.5+.5)*110-55,z=(Math.cos(i*7.7)*.5+.5)*110-55,h=1.2+(i%5)*.45;box(x,h/2,z,1.2+(i%3),h,1.2,i%3?mats.concrete:mats.rust,i);}
+    const beacon=new THREE.PointLight(0xff5b28,38,22);beacon.position.set(0,5,-5);this.scene.add(beacon);
+    this.beacon=new THREE.Mesh(new THREE.CylinderGeometry(.35,.55,1.6,8),new THREE.MeshStandardMaterial({color:0xff5b28,emissive:0x7d1705,emissiveIntensity:2}));
+    this.beacon.position.set(0,2,-5);this.scene.add(this.beacon);
   }
 
   buildPlayer() {
-    this.player = new THREE.Group();
-    const armor = new THREE.MeshStandardMaterial({ color: 0x303b40, metalness: 0.78, roughness: 0.32 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xb65a32, metalness: 0.55, roughness: 0.38 });
-    const visor = new THREE.MeshStandardMaterial({ color: 0x111f28, metalness: 0.8, roughness: 0.12, emissive: 0x12313a, emissiveIntensity: 0.8 });
-    const part = (geo, mat, x, y, z, parent = this.player) => {
-      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+    this.player=new THREE.Group();
+    const armor=new THREE.MeshStandardMaterial({color:0x303b40,metalness:.78,roughness:.32});
+    const trim=new THREE.MeshStandardMaterial({color:0xb65a32,metalness:.55,roughness:.38});
+    const visor=new THREE.MeshStandardMaterial({color:0x111f28,metalness:.8,roughness:.12,emissive:0x12313a,emissiveIntensity:.8});
+    const part=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;this.player.add(m);return m;};
+    part(new THREE.BoxGeometry(.85,.95,.48),armor,0,1.15,0);part(new THREE.BoxGeometry(.3,.75,.32),armor,-.26,.32,0);part(new THREE.BoxGeometry(.3,.75,.32),armor,.26,.32,0);
+    part(new THREE.SphereGeometry(.42,20,16),armor,0,2,0);part(new THREE.BoxGeometry(.58,.23,.13),trim,0,2.08,-.34);part(new THREE.BoxGeometry(.46,.13,.08),visor,0,1.98,-.405);
+    for(const side of [-1,1]){part(new THREE.CylinderGeometry(.13,.13,.72,10),armor,side*.58,1.2,0);part(new THREE.SphereGeometry(.17,12,10),trim,side*.58,.82,0);}
+    this.player.position.set(0,0,7);this.scene.add(this.player);
+    this.weaponRig=new THREE.Group();
+    const handMat=new THREE.MeshStandardMaterial({color:0x89979b,metalness:.75,roughness:.3});
+    const weaponMat=new THREE.MeshStandardMaterial({color:0x26373e,metalness:.8,roughness:.25,emissive:0x0b3845,emissiveIntensity:.7});
+    const hand=new THREE.Mesh(new THREE.BoxGeometry(.16,.3,.16),handMat);hand.position.set(.37,-.34,-.55);this.weaponRig.add(hand);
+    const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.095,.13,.52,10),handMat);forearm.rotation.x=-.6;forearm.position.set(.38,-.18,-.35);this.weaponRig.add(forearm);
+    const emitter=new THREE.Mesh(new THREE.BoxGeometry(.18,.22,.62),weaponMat);emitter.position.set(-.38,-.28,-.52);this.weaponRig.add(emitter);
+    const core=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.42,12),new THREE.MeshBasicMaterial({color:0x35d9ff}));core.rotation.x=Math.PI/2;core.position.set(-.38,-.28,-.82);this.weaponRig.add(core);
+    this.camera.add(this.weaponRig);this.scene.add(this.camera);
+  }
+
+  buildResources() {
+    const defs=[
+      ['ferro',0x87969a,[[7,-15],[-18,9],[31,17],[-39,-8],[50,24]]],
+      ['cobre',0xc47a45,[[18,-34],[-52,-42],[42,52],[-26,48]]],
+      ['sucata',0x9a5637,[[-8,-24],[25,-7],[-34,28],[55,-18],[4,48],[ -58,12]]],
+      ['cristal',0x54d8cf,[[48,-51],[-49,54]]],
+    ];
+    for(const [type,color,spots] of defs) for(const [x,z] of spots){
+      const group=new THREE.Group();group.position.set(x,0,z);
+      const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(type==='cristal'?1.05:1.2,0),new THREE.MeshStandardMaterial({color,metalness:.35,roughness:.7,emissive:type==='cristal'?0x0b5550:0x000000,emissiveIntensity:.6}));
+      rock.position.y=.85;rock.scale.set(1,1.25,.9);rock.castShadow=true;group.add(rock);
+      const marker=new THREE.Mesh(new THREE.TorusGeometry(1.35,.045,6,24),new THREE.MeshBasicMaterial({color}));marker.rotation.x=Math.PI/2;marker.position.y=.08;group.add(marker);
+      group.userData={kind:'node',type,hp:3};this.scene.add(group);this.nodes.push(group);
+    }
+    // Peças soltas de sucata recolhíveis sem mineração.
+    for(let i=0;i<16;i++){
+      const x=Math.sin(i*12.7)*65,z=Math.cos(i*8.3)*65;
+      const scrap=new THREE.Mesh(new THREE.BoxGeometry(.55,.28,.8),new THREE.MeshStandardMaterial({color:0x9a593a,metalness:.6,roughness:.6}));
+      scrap.position.set(x,.22,z);scrap.rotation.y=i; scrap.castShadow=true;scrap.userData={kind:'pickup',type:'sucata',amount:2};this.scene.add(scrap);this.nodes.push(scrap);
+    }
+  }
+
+  buildNPCs() {
+    const metal=new THREE.MeshStandardMaterial({color:0x8c9a8d,metalness:.8,roughness:.32});
+    const glow=new THREE.MeshStandardMaterial({color:0x86d6b3,emissive:0x1d7053,emissiveIntensity:1.2});
+    for(let i=0;i<7;i++){
+      const bot=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1,.48),metal);body.position.y=1;bot.add(body);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.3,12,10),metal);head.position.y=1.72;bot.add(head);
+      const eye=new THREE.Mesh(new THREE.BoxGeometry(.34,.08,.08),glow);eye.position.set(0,1.75,-.27);bot.add(eye);
+      const armGeo=new THREE.BoxGeometry(.16,.7,.18);for(const s of [-1,1]){const arm=new THREE.Mesh(armGeo,metal);arm.position.set(s*.48,1,0);bot.add(arm);}
+      bot.position.set(Math.sin(i*5.2)*42,0,Math.cos(i*3.1)*42);bot.userData={origin:bot.position.clone(),phase:i*1.7};this.scene.add(bot);this.npcs.push(bot);
+    }
+  }
+
+  buildFurniture() {
+    const add=(kind,x,z,color)=>{const group=new THREE.Group();group.position.set(x,0,z);const base=new THREE.Mesh(new THREE.BoxGeometry(1.8,.9,1),new THREE.MeshStandardMaterial({color,metalness:.45,roughness:.6}));base.position.y=.55;base.castShadow=true;group.add(base);const top=new THREE.Mesh(new THREE.BoxGeometry(2,.12,1.15),new THREE.MeshStandardMaterial({color:0x59645f,metalness:.6}));top.position.y=1.08;group.add(top);group.userData={kind};this.scene.add(group);this.furniture.push(group);};
+    add('bancada',-5,4,0x815438);add('bau',5,4,0x56656a);add('estacao',0,-11,0x3e7780);
+  }
+
+  buildVehicles() {
+    const make=(kind,x,z,color)=>{
+      const group=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(kind==='buggy'?2.4:1.05,.65,kind==='buggy'?3.2:2.5),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.38}));body.position.y=.85;body.castShadow=true;group.add(body);
+      const cabin=new THREE.Mesh(new THREE.BoxGeometry(kind==='buggy'?1.65:.72,.65,kind==='buggy'?1.35:.8),new THREE.MeshStandardMaterial({color:0x18272c,metalness:.7,roughness:.2}));cabin.position.set(0,1.45,-.15);group.add(cabin);
+      const wheelGeo=new THREE.CylinderGeometry(kind==='buggy'?.48:.35,kind==='buggy'?.48:.35,.28,12);const wheelMat=new THREE.MeshStandardMaterial({color:0x171b1c,roughness:.9});
+      const positions=kind==='buggy'?[[-1.15,.48,-1],[1.15,.48,-1],[-1.15,.48,1],[1.15,.48,1]]:[[ -.55,.42,-.8],[.55,.42,-.8],[0,.42,1]];
+      for(const [wx,wy,wz] of positions){const w=new THREE.Mesh(wheelGeo,wheelMat);w.rotation.z=Math.PI/2;w.position.set(wx,wy,wz);group.add(w);}
+      group.position.set(x,0,z);group.userData={kind,speed:0,occupied:false,origin:new THREE.Vector3(x,0,z)};this.scene.add(group);this.vehicles.push(group);
     };
-    part(new THREE.BoxGeometry(0.85, 0.95, 0.48), armor, 0, 1.15, 0);
-    part(new THREE.BoxGeometry(0.3, 0.75, 0.32), armor, -0.26, 0.32, 0);
-    part(new THREE.BoxGeometry(0.3, 0.75, 0.32), armor, 0.26, 0.32, 0);
-    part(new THREE.SphereGeometry(0.42, 20, 16), armor, 0, 2, 0);
-    part(new THREE.BoxGeometry(0.58, 0.23, 0.13), trim, 0, 2.08, -0.34);
-    part(new THREE.BoxGeometry(0.46, 0.13, 0.08), visor, 0, 1.98, -0.405);
-    for (const side of [-1, 1]) {
-      part(new THREE.CylinderGeometry(0.13, 0.13, 0.72, 10), armor, side * 0.58, 1.2, 0);
-      part(new THREE.SphereGeometry(0.17, 12, 10), trim, side * 0.58, 0.82, 0);
-    }
-    this.player.position.set(0, 0, 7);
-    this.scene.add(this.player);
-
-    // Perspetiva FPS: mão direita livre e emissor/arma especial na esquerda.
-    this.weaponRig = new THREE.Group();
-    const handMat = new THREE.MeshStandardMaterial({ color: 0x89979b, metalness: 0.75, roughness: 0.3 });
-    const weaponMat = new THREE.MeshStandardMaterial({ color: 0x26373e, metalness: 0.8, roughness: 0.25, emissive: 0x0b3845, emissiveIntensity: 0.7 });
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.3, 0.16), handMat);
-    hand.position.set(0.37, -0.34, -0.55); this.weaponRig.add(hand);
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.13, 0.52, 10), handMat);
-    forearm.rotation.x = -0.6; forearm.position.set(0.38, -0.18, -0.35); this.weaponRig.add(forearm);
-    const emitter = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.62), weaponMat);
-    emitter.position.set(-0.38, -0.28, -0.52); this.weaponRig.add(emitter);
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.42, 12), new THREE.MeshBasicMaterial({ color: 0x35d9ff }));
-    core.rotation.x = Math.PI / 2; core.position.set(-0.38, -0.28, -0.82); this.weaponRig.add(core);
-    this.camera.add(this.weaponRig);
-    this.scene.add(this.camera);
+    make('moto',-7,13,0xc16a3d);make('buggy',9,15,0x64746c);
   }
 
-  bindResize() {
-    addEventListener('resize', () => {
-      this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
-      this.renderer.setSize(innerWidth, innerHeight);
+  bindWorldActions() {
+    this.raycaster=new THREE.Raycaster();this.center=new THREE.Vector2(0,0);
+    this.canvas.addEventListener('mousedown',(e)=>{if(e.button===0&&this.running&&!this.isMobile())this.primaryAction();});
+    addEventListener('keydown',(e)=>{
+      if(!this.running)return;
+      if(e.code==='KeyE')this.interact();
+      if(e.code==='KeyB')this.toggleBuild();
+      if(e.code==='KeyF')this.toggleVehicle();
+      if(e.code==='Digit1')this.setBuildType('wall');
+      if(e.code==='Digit2')this.setBuildType('floor');
+      if(e.code==='Digit3')this.setBuildType('door');
+      if(e.code==='Digit4')this.setBuildType('window');
     });
   }
-
-  start(options = {}) {
-    this.mode = options.mode || 'solo';
-    this.running = true;
-    this.player.position.set(0, 0, 7);
-    this.yaw = 0; this.pitch = 0;
-    if (this.mode === 'multi') this.connect(options);
-    else { this.disconnect(); this.onStatus?.('MODO SOLO · SETOR ZERO'); }
-    this.thirdPerson = false;
-    this.weaponRig.visible = true;
-    if (!this.isMobile()) this.canvas.requestPointerLock?.();
-    this.input.enable();
+  raycast(center=true) {
+    this.raycaster.setFromCamera(center?this.center:new THREE.Vector2(0,0),this.camera);
+    const objects=[...this.nodes,...this.furniture,...this.vehicles];
+    const hits=this.raycaster.intersectObjects(objects,true);
+    return hits.find(h=>{let o=h.object;while(o.parent&&!o.userData.kind)o=o.parent;return Boolean(o.userData.kind);})||null;
   }
-  stop() {
-    this.running = false; this.input.disable();
-    document.exitPointerLock?.(); this.disconnect();
+  rootOf(object) {let o=object;while(o.parent&&!o.userData.kind)o=o.parent;return o;}
+  primaryAction() {
+    const hit=this.raycast();if(hit){const root=this.rootOf(hit.object);if(root.userData.kind==='node')this.mine(root);else if(root.userData.kind==='pickup')this.collect(root);}
+    else if(this.buildMode)this.placeBuild();
   }
-  isMobile() { return matchMedia('(pointer: coarse)').matches || innerWidth < 760; }
-  toggleView() {
-    this.thirdPerson = !this.thirdPerson;
-    this.weaponRig.visible = !this.thirdPerson;
-    this.onStatus?.(this.thirdPerson ? 'CÂMARA EXTERNA · AVATAR APEX' : 'CÂMARA FPS · SETOR ZERO');
+  mine(node) {
+    if(!node.parent||node.userData.kind!=='node')return;
+    node.userData.hp-=1;node.scale.multiplyScalar(.91);
+    if(node.userData.hp<=0){const type=node.userData.type;this.resources[type]=(this.resources[type]||0)+ (type==='cristal'?1:3);this.scene.remove(node);this.nodes=this.nodes.filter(n=>n!==node);this.toast('+'+(type==='cristal'?1:3)+' '+type.toUpperCase());this.emitHUD();}
+    else this.toast('MINERAÇÃO '+(4-node.userData.hp)+'/3');
   }
-
-  connect(options) {
-    this.disconnect();
-    this.socket = io(API, { transports: ['websocket', 'polling'] });
-    this.socket.on('connect', () => {
-      const event = options.roomCode ? 'room:join' : 'room:create';
-      const payload = { code: options.roomCode, name: options.name || 'PILOTO', difficulty: options.difficulty, pvp: options.pvp };
-      this.socket.emit(event, payload, (result) => {
-        if (!result?.ok) { this.onStatus?.(result?.error || 'Não foi possível entrar na sala.'); return; }
-        this.roomCode = result.room.code;
-        this.onStatus?.(`SALA ${this.roomCode} · ${result.room.difficulty.toUpperCase()} · ${result.room.pvp ? 'PVP ON' : 'PVP OFF'}`);
-      });
-    });
-    this.socket.on('room:joined', (room) => { this.selfId = room.selfId; this.syncRemotePlayers(room.players); this.onPlayers?.(room.players); });
-    this.socket.on('player:joined', (p) => { this.addRemotePlayer(p); });
-    this.socket.on('player:moved', (p) => { const r = this.remotePlayers.get(p.id); if (r) { r.position.set(p.position.x, 0, p.position.z); r.rotation.y = p.rotation; } });
-    this.socket.on('player:left', ({ id }) => { const r = this.remotePlayers.get(id); if (r) { this.scene.remove(r); this.remotePlayers.delete(id); } });
-    this.socket.on('disconnect', () => this.onStatus?.('LIGAÇÃO PERDIDA · A TENTAR RECUPERAR'));
+  collect(item) {
+    const {type,amount}=item.userData;this.resources[type]=(this.resources[type]||0)+amount;this.scene.remove(item);this.nodes=this.nodes.filter(n=>n!==item);this.toast('+'+amount+' SUCATA');this.emitHUD();
   }
-  syncRemotePlayers(players = []) { for (const p of players) if (p.id !== this.selfId) this.addRemotePlayer(p); }
-  addRemotePlayer(p) {
-    if (this.remotePlayers.has(p.id)) return;
-    const mesh = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.25, 0.42), new THREE.MeshStandardMaterial({ color: 0x52636a, metalness: 0.7 }));
-    body.position.y = 1.05; mesh.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), new THREE.MeshStandardMaterial({ color: 0x9b5937, metalness: 0.5 }));
-    head.position.y = 1.95; mesh.add(head);
-    mesh.position.set(p.position?.x || 0, 0, p.position?.z || 0);
-    this.scene.add(mesh); this.remotePlayers.set(p.id, mesh);
-  }
-  disconnect() {
-    if (this.socket) { this.socket.removeAllListeners(); this.socket.disconnect(); this.socket = null; }
-    for (const mesh of this.remotePlayers.values()) this.scene.remove(mesh);
-    this.remotePlayers.clear(); this.roomCode = null;
+  toggleBuild(){this.buildMode=!this.buildMode;this.toast(this.buildMode?'CONSTRUÇÃO ATIVA · 1-4 ESCOLHEM PEÇA':'CONSTRUÇÃO DESATIVADA');this.emitHUD();}
+  setBuildType(type){this.buildType=type;this.buildMode=true;this.toast('PEÇA: '+type.toUpperCase());this.emitHUD();}
+  canPay(cost){return Object.entries(cost).every(([k,v])=>(this.resources[k]||0)>=v);}
+  pay(cost){for(const [k,v] of Object.entries(cost))this.resources[k]-=v;}
+  placeBuild(){
+    const cost=BUILD_COST[this.buildType];if(!this.canPay(cost))return this.toast('RECURSOS INSUFICIENTES');
+    const dir=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
+    const pos=this.player.position.clone().addScaledVector(dir,3.2);pos.x=Math.round(pos.x/2)*2;pos.z=Math.round(pos.z/2)*2;
+    const specs={wall:[2,2.4,.28],floor:[2,.18,2],door:[2,2.4,.28],window:[2,2.4,.28]};
+    const [sx,sy,sz]=specs[this.buildType];const material=new THREE.MeshStandardMaterial({color:this.buildType==='window'?0x79c6c1:0x8b6148,metalness:.35,roughness:.75,transparent:this.buildType==='window',opacity:this.buildType==='window'?.55:1});
+    const piece=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);piece.position.set(pos.x, this.buildType==='floor'?.1:sy/2,pos.z);piece.rotation.y=this.yaw;piece.castShadow=true;piece.receiveShadow=true;piece.userData={kind:'built',type:this.buildType};this.scene.add(piece);
+    if(this.buildType==='door'){const opening=new THREE.Mesh(new THREE.BoxGeometry(.8,2,.34),new THREE.MeshStandardMaterial({color:0x1b2527}));opening.position.set(pos.x,pos.y+1,pos.z);opening.rotation.y=this.yaw;this.scene.add(opening);}
+    this.pay(cost);this.toast(this.buildType.toUpperCase()+' CONSTRUÍDO');this.emitHUD();
   }
 
-  look(dx, dy) {
-    const sensitivity = Number(this.settings.sensitivity) || 1;
-    this.yaw -= dx * 0.002 * sensitivity;
-    this.pitch = clamp(this.pitch - dy * 0.002 * sensitivity, -1.35, 1.35);
-  }
-  jump() { if (this.grounded) { this.velocityY = 7.2; this.grounded = false; } }
-
-  update(dt) {
-    if (!this.running) return;
-    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const move = new THREE.Vector3();
-    if (this.keys.has('KeyW') || this.input.moveY < -0.15) move.add(forward);
-    if (this.keys.has('KeyS') || this.input.moveY > 0.15) move.sub(forward);
-    if (this.keys.has('KeyD') || this.input.moveX > 0.15) move.add(right);
-    if (this.keys.has('KeyA') || this.input.moveX < -0.15) move.sub(right);
-    if (move.lengthSq()) move.normalize().multiplyScalar(7.5 * dt);
-    this.player.position.add(move);
-    this.player.position.x = clamp(this.player.position.x, -112, 112);
-    this.player.position.z = clamp(this.player.position.z, -112, 112);
-    this.velocityY -= 19 * dt;
-    this.player.position.y += this.velocityY * dt;
-    if (this.player.position.y <= 0) { this.player.position.y = 0; this.velocityY = 0; this.grounded = true; }
-    this.player.rotation.y = this.yaw;
-    if (this.keys.has('KeyV') && !this.viewKeyDown) { this.viewKeyDown = true; this.toggleView(); }
-    if (!this.keys.has('KeyV')) this.viewKeyDown = false;
-    if (this.thirdPerson) {
-      const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-      const target = this.player.position.clone().add(new THREE.Vector3(0, 1.55, 0));
-      this.camera.position.copy(target).addScaledVector(back, 4.8);
-      this.camera.lookAt(target);
-    } else {
-      this.camera.position.set(this.player.position.x, this.player.position.y + 1.7, this.player.position.z);
-      this.camera.rotation.order = 'YXZ';
-      this.camera.rotation.y = this.yaw; this.camera.rotation.x = this.pitch;
+  interact() {
+    const p=this.player.position;
+    const nearest=(list,max)=>list.map(o=>({o,d:o.position.distanceTo(p)})).filter(x=>x.d<max).sort((a,b)=>a.d-b.d)[0]?.o;
+    const furniture=nearest(this.furniture,3.5);
+    if(furniture){const kind=furniture.userData.kind;
+      if(kind==='bancada'){if(this.resources.ferro>=2&&this.resources.sucata>=2){this.resources.ferro-=2;this.resources.sucata-=2;this.upgrades.arma++;this.toast('EMISSOR APEX MELHORADO · NÍVEL '+this.upgrades.arma);}else this.toast('MELHORIA: 2 FERRO + 2 SUCATA');}
+      if(kind==='bau'){for(const k of MATERIALS){this.storage[k]+=this.resources[k];this.resources[k]=0;}this.toast('RECURSOS GUARDADOS NO BAÚ');}
+      if(kind==='estacao'){if(this.resources.cobre>=2&&this.resources.cristal>=1){this.resources.cobre-=2;this.resources.cristal--;this.upgrades.vida+=25;this.upgrades.blindagem+=10;this.health=Math.min(this.upgrades.vida,this.health+25);this.toast('BLINDAGEM E VIDA MELHORADAS');}else if(this.resources.sucata>=5){this.resources.sucata-=5;this.upgrades.velocidade+=.15;this.toast('MOTORES DE MOVIMENTO MELHORADOS');}else this.toast('UPGRADE: 2 COBRE + 1 CRISTAL OU 5 SUCATA');}
+      this.emitHUD();return;
     }
-    this.weaponRig.position.y = Math.sin(performance.now() * 0.004) * 0.012;
-    this.beacon.rotation.y += dt * 0.7;
-    if (this.socket?.connected) {
-      this.networkTick = (this.networkTick || 0) + dt;
-      if (this.networkTick > 0.05) {
-        this.networkTick = 0;
-        this.socket.emit('player:update', { position: this.camera.position, rotation: this.yaw });
-      }
-    }
+    const vehicle=nearest(this.vehicles,4);
+    if(vehicle){this.toggleVehicle(vehicle);return;}
+    const bot=nearest(this.npcs,3);
+    if(bot){this.toast('ROBÔ NEUTRO: “A SUCATA NÃO É TODA TUA, VIAJANTE.”');return;}
+    this.toast('NADA INTERESSANTE POR PERTO');
+  }
+  toggleVehicle(target=null) {
+    if(this.inVehicle){this.inVehicle.userData.occupied=false;this.player.position.copy(this.inVehicle.position).add(new THREE.Vector3(2,0,0));this.inVehicle=null;this.toast('SAÍSTE DO VEÍCULO');this.emitHUD();return;}
+    const vehicle=target||this.vehicles.map(v=>({v,d:v.position.distanceTo(this.player.position)})).filter(x=>x.d<4).sort((a,b)=>a.d-b.d)[0]?.v;
+    if(!vehicle)return this.toast('APROXIMA-TE DE UMA MOTO OU BUGGY');
+    if(vehicle.userData.occupied)return this.toast('VEÍCULO OCUPADO');
+    vehicle.userData.occupied=true;this.inVehicle=vehicle;this.toast('A CONDUZIR: '+vehicle.userData.kind.toUpperCase()+' · WASD / JOYSTICK');this.emitHUD();
   }
 
-  animate = () => {
-    requestAnimationFrame(this.animate);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
-    this.update(dt);
-    this.renderer.render(this.scene, this.camera);
-  };
+  bindResize(){addEventListener('resize',()=>{this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);});}
+  start(options={}) {
+    this.mode=options.mode||'solo';this.running=true;this.player.position.set(0,0,7);this.yaw=0;this.pitch=0;
+    if(this.mode==='multi')this.connect(options);else{this.disconnect();this.onStatus?.('MODO SOLO · SETOR ZERO');}
+    this.thirdPerson=false;this.weaponRig.visible=true;if(!this.isMobile())this.canvas.requestPointerLock?.();this.input.enable();this.emitHUD();
+  }
+  stop(){this.running=false;this.input.disable();document.exitPointerLock?.();this.disconnect();this.inVehicle=null;}
+  isMobile(){return matchMedia('(pointer: coarse)').matches||innerWidth<760;}
+  toggleView(){this.thirdPerson=!this.thirdPerson;this.weaponRig.visible=!this.thirdPerson;this.onStatus?.(this.thirdPerson?'CÂMARA EXTERNA · AVATAR APEX':'CÂMARA FPS · SETOR ZERO');}
+  connect(options){
+    this.disconnect();this.socket=io(API,{transports:['websocket','polling']});
+    this.socket.on('connect',()=>{const event=options.roomCode?'room:join':'room:create';const payload={code:options.roomCode,name:options.name||'PILOTO',difficulty:options.difficulty,pvp:options.pvp};this.socket.emit(event,payload,(r)=>{if(!r?.ok){this.onStatus?.(r?.error||'ERRO DE LIGAÇÃO');return;}this.roomCode=r.room.code;this.onStatus?.('SALA '+this.roomCode+' · '+r.room.difficulty.toUpperCase());});});
+    this.socket.on('room:joined',(room)=>{this.selfId=room.selfId;this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);});
+    this.socket.on('player:joined',(p)=>this.addRemotePlayer(p));
+    this.socket.on('player:moved',(p)=>{const r=this.remotePlayers.get(p.id);if(r){r.position.set(p.position.x,0,p.position.z);r.rotation.y=p.rotation;}});
+    this.socket.on('player:left',({id})=>{const r=this.remotePlayers.get(id);if(r){this.scene.remove(r);this.remotePlayers.delete(id);}});
+    this.socket.on('disconnect',()=>this.onStatus?.('LIGAÇÃO PERDIDA · A TENTAR RECUPERAR'));
+  }
+  syncRemotePlayers(players=[]){for(const p of players)if(p.id!==this.selfId)this.addRemotePlayer(p);}
+  addRemotePlayer(p){if(this.remotePlayers.has(p.id))return;const mesh=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.25,.42),new THREE.MeshStandardMaterial({color:0x52636a,metalness:.7}));body.position.y=1.05;mesh.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),new THREE.MeshStandardMaterial({color:0x9b5937,metalness:.5}));head.position.y=1.95;mesh.add(head);mesh.position.set(p.position?.x||0,0,p.position?.z||0);this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);}
+  disconnect(){if(this.socket){this.socket.removeAllListeners();this.socket.disconnect();this.socket=null;}for(const mesh of this.remotePlayers.values())this.scene.remove(mesh);this.remotePlayers.clear();this.roomCode=null;}
+  look(dx,dy){const s=Number(this.settings.sensitivity)||1;this.yaw-=dx*.002*s;this.pitch=clamp(this.pitch-dy*.002*s,-1.35,1.35);}
+  jump(){if(this.grounded&&!this.inVehicle){this.velocityY=7.2;this.grounded=false;}}
+  toast(message){this.onToast?.(message);}
+  emitHUD(){this.onHUD?.({resources:{...this.resources},storage:{...this.storage},upgrades:{...this.upgrades},buildMode:this.buildMode,buildType:this.buildType,vehicle:this.inVehicle?.userData.kind||null});}
+
+  update(dt){
+    if(!this.running)return;
+    const forward=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
+    const move=new THREE.Vector3();if(this.keys.has('KeyW')||this.input.moveY<-.15)move.add(forward);if(this.keys.has('KeyS')||this.input.moveY>.15)move.sub(forward);if(this.keys.has('KeyD')||this.input.moveX>.15)move.add(right);if(this.keys.has('KeyA')||this.input.moveX<-.15)move.sub(right);
+    if(move.lengthSq())move.normalize();
+    if(this.inVehicle){
+      const speed=this.inVehicle.userData.kind==='buggy'?13:10;this.inVehicle.position.addScaledVector(move,speed*dt);if(move.lengthSq())this.inVehicle.rotation.y=this.yaw;
+      this.player.position.copy(this.inVehicle.position);
+    }else{
+      move.multiplyScalar((7.5*this.upgrades.velocidade)*dt);this.player.position.add(move);
+      this.velocityY-=19*dt;this.player.position.y+=this.velocityY*dt;if(this.player.position.y<=0){this.player.position.y=0;this.velocityY=0;this.grounded=true;}
+    }
+    this.player.position.x=clamp(this.player.position.x,-124,124);this.player.position.z=clamp(this.player.position.z,-124,124);this.player.rotation.y=this.yaw;
+    if(this.keys.has('KeyV')&&!this.viewKeyDown){this.viewKeyDown=true;this.toggleView();}if(!this.keys.has('KeyV'))this.viewKeyDown=false;
+    if(this.thirdPerson||this.inVehicle){const target=this.player.position.clone().add(new THREE.Vector3(0,1.55,0));const back=new THREE.Vector3(Math.sin(this.yaw),0,Math.cos(this.yaw));this.camera.position.copy(target).addScaledVector(back,this.inVehicle?6:4.8);this.camera.lookAt(target);}
+    else{this.camera.position.set(this.player.position.x,this.player.position.y+1.7,this.player.position.z);this.camera.rotation.order='YXZ';this.camera.rotation.y=this.yaw;this.camera.rotation.x=this.pitch;}
+    this.weaponRig.position.y=Math.sin(performance.now()*.004)*.012;this.beacon.rotation.y+=dt*.7;
+    for(const bot of this.npcs){const t=performance.now()*.00025+bot.userData.phase;bot.position.x=bot.userData.origin.x+Math.sin(t)*2.5;bot.position.z=bot.userData.origin.z+Math.cos(t*.8)*2.5;bot.rotation.y=Math.sin(t)*.5;}
+    if(this.socket?.connected){this.networkTick=(this.networkTick||0)+dt;if(this.networkTick>.05){this.networkTick=0;this.socket.emit('player:update',{position:this.camera.position,rotation:this.yaw});}}
+  }
+  animate=()=>{requestAnimationFrame(this.animate);const dt=Math.min(this.clock.getDelta(),.05);this.update(dt);this.renderer.render(this.scene,this.camera);};
 }
