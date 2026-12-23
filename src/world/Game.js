@@ -420,19 +420,79 @@ export class Game {
   isMobile(){return matchMedia('(pointer: coarse)').matches||innerWidth<760;}
   toggleView(){this.thirdPerson=!this.thirdPerson;this.weaponRig.visible=!this.thirdPerson;this.onStatus?.(this.thirdPerson?'CÂMARA EXTERNA · AVATAR APEX':'CÂMARA FPS · SETOR ZERO');}
   connect(options){
-    this.disconnect();this.socket=io(API,{transports:['websocket','polling']});
-    this.socket.on('connect',()=>{const event=options.roomCode?'room:join':'room:create';const payload={code:options.roomCode,name:options.name||'PILOTO',difficulty:options.difficulty,pvp:options.pvp};this.socket.emit(event,payload,(r)=>{if(!r?.ok){this.onStatus?.(r?.error||'ERRO DE LIGAÇÃO');return;}this.roomCode=r.room.code;this.onStatus?.('SALA '+this.roomCode+' · '+r.room.difficulty.toUpperCase());});});
-    this.socket.on('room:joined',(room)=>{this.selfId=room.selfId;this.pvp=Boolean(room.pvp);this.difficulty=room.difficulty||this.difficulty;const scale=DIFFICULTY_SCALE[this.difficulty]||1;for(const enemy of this.enemies){enemy.userData.hp=enemy.userData.maxHp=(enemy.userData.heavy?95:55)*scale;enemy.userData.damage=(enemy.userData.heavy?15:9)*scale;}const me=room.players.find(p=>p.id===room.selfId);this.setLoadout(me?.loadoutIndex||0,false);this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);});
+    this.disconnect();this.requestedRoomCode=options.roomCode||null;
+    this.networkSessionToken=this.requestedRoomCode?sessionStorage.getItem('ra-session-'+this.requestedRoomCode):null;
+    this.socket=io(API,{transports:['websocket','polling'],reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:800,reconnectionDelayMax:5000});
+    const joinOrCreate=()=>{const event=options.roomCode?'room:join':'room:create';const payload={code:options.roomCode,name:options.name||'PILOTO',difficulty:options.difficulty,pvp:options.pvp};this.socket.emit(event,payload,(r)=>{if(!r?.ok){this.onStatus?.(r?.error||'ERRO DE LIGAÇÃO');return;}this.roomCode=r.room.code;this.onStatus?.('SALA '+this.roomCode+' · '+r.room.difficulty.toUpperCase());});};
+    this.socket.on('connect',()=>{
+      this.onStatus?.('LIGADO · A SINCRONIZAR MUNDO');
+      const savedToken=this.networkSessionToken||(this.requestedRoomCode?sessionStorage.getItem('ra-session-'+this.requestedRoomCode):null);
+      if(savedToken&&this.roomCode)this.socket.emit('room:resume',{code:this.roomCode,sessionToken:savedToken},(r)=>{if(!r?.ok){sessionStorage.removeItem('ra-session-'+this.roomCode);this.networkSessionToken=null;joinOrCreate();}});
+      else if(savedToken&&this.requestedRoomCode)this.socket.emit('room:resume',{code:this.requestedRoomCode,sessionToken:savedToken},(r)=>{if(!r?.ok){sessionStorage.removeItem('ra-session-'+this.requestedRoomCode);this.networkSessionToken=null;joinOrCreate();}});
+      else joinOrCreate();
+    });
+    this.socket.on('room:joined',(room)=>{
+      this.selfId=room.selfId;this.roomCode=room.code;this.hostId=room.hostId;this.isRoomHost=this.hostId===this.selfId;this.pvp=Boolean(room.pvp);this.difficulty=room.difficulty||this.difficulty;
+      this.networkSessionToken=room.sessionToken||this.networkSessionToken;if(this.networkSessionToken)sessionStorage.setItem('ra-session-'+room.code,this.networkSessionToken);
+      const me=room.players.find(p=>p.id===room.selfId);this.setLoadout(me?.loadoutIndex||0,false);this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);
+      this.onStatus?.('SALA '+room.code+' · '+room.difficulty.toUpperCase()+' · '+(this.pvp?'PVP':'COOP'));
+    });
+    this.socket.on('world:sync',(state)=>this.applyWorldSync(state));
+    this.socket.on('world:inventory',(inventory)=>this.applyInventory(inventory));
+    this.socket.on('world:resource:result',(result)=>{if(result.resources)this.resources={...result.resources};this.emitHUD();});
+    this.socket.on('world:node:update',(update)=>{const node=this.nodes.find(n=>n.userData.id===update.nodeId);if(node){if(update.removed){this.scene.remove(node);this.nodes=this.nodes.filter(n=>n!==node);}else node.userData.hp=update.hp;}});
+    this.socket.on('world:built',(build)=>this.applyBuild(build));
+    this.socket.on('world:action:error',(error)=>this.toast(error.message||'AÇÃO RECUSADA'));
+    this.socket.on('world:vehicle:occupied',({vehicleId})=>{const v=this.vehicles.find(x=>x.userData.id===vehicleId);if(v)v.userData.occupied=true;});
+    this.socket.on('world:vehicle:released',({vehicleId,playerId})=>{const v=this.vehicles.find(x=>x.userData.id===vehicleId);if(v)v.userData.occupied=false;if(playerId===this.selfId)this.inVehicle=null;this.emitHUD();});
+    this.socket.on('world:vehicle:moved',(data)=>{const v=this.vehicles.find(x=>x.userData.id===data.vehicleId);if(v){v.position.set(data.position.x,data.position.y,data.position.z);v.rotation.y=data.rotation;}});
+    this.socket.on('combat:world:snapshot',(snapshot)=>this.applyCombatSnapshot(snapshot));
     this.socket.on('player:joined',(p)=>this.addRemotePlayer(p));
     this.socket.on('player:damaged',(p)=>{this.health=p.health;this.toast('ATINGIDO POR '+p.attacker+' · -'+p.damage);this.emitHUD();});
-    this.socket.on('player:respawn',()=>{this.health=this.upgrades.vida;this.player.position.set(0,0,7);this.toast('RECONSTRUÇÃO PVP · REGRESSO À ARENA');this.emitHUD();});
-    this.socket.on('player:moved',(p)=>{const r=this.remotePlayers.get(p.id);if(r){r.position.set(p.position.x,0,p.position.z);r.rotation.y=p.rotation;}});
-    this.socket.on('player:left',({id})=>{const r=this.remotePlayers.get(id);if(r){this.scene.remove(r);this.remotePlayers.delete(id);}});
-    this.socket.on('disconnect',()=>this.onStatus?.('LIGAÇÃO PERDIDA · A TENTAR RECUPERAR'));
+    this.socket.on('player:respawn',(p={})=>{this.health=p.health||this.upgrades.vida;this.player.position.set(p.position?.x||0,0,p.position?.z||7);this.inVehicle=null;this.toast('RECONSTRUÇÃO PVP · REGRESSO À ARENA');this.emitHUD();});
+    this.socket.on('player:health',(p)=>{if(p.id===this.selfId){this.health=p.health;if(p.position)this.player.position.set(p.position.x,0,p.position.z);this.emitHUD();}});
+    this.socket.on('player:moved',(p)=>{const r=this.remotePlayers.get(p.id);if(r){r.userData.targetPosition=new THREE.Vector3(p.position.x,0,p.position.z);r.userData.targetRotation=p.rotation;}});
+    this.socket.on('player:left',({id})=>{const r=this.remotePlayers.get(id);if(r){this.scene.remove(r);this.remotePlayers.delete(id);}this.onPlayers?.(this.remotePlayers.size+1);});
+    this.socket.on('players:list',(players)=>this.onPlayers?.(players));
+    this.socket.on('disconnect',()=>this.onStatus?.('LIGAÇÃO PERDIDA · A TENTAR RECUPERAR A SESSÃO'));
+    this.socket.on('connect_error',()=>this.onStatus?.('SERVIDOR INDISPONÍVEL · A TENTAR RECONECTAR'));
   }
-  syncRemotePlayers(players=[]){for(const p of players)if(p.id!==this.selfId)this.addRemotePlayer(p);}
-  addRemotePlayer(p){if(this.remotePlayers.has(p.id))return;const mesh=new THREE.Group();const color=LOADOUTS[p.loadoutIndex||0].color;const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.25,.42),new THREE.MeshStandardMaterial({color,metalness:.7}));body.position.y=1.05;mesh.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.25,emissive:color,emissiveIntensity:.12}));head.position.y=1.95;mesh.add(head);mesh.position.set(p.position?.x||0,0,p.position?.z||0);mesh.userData.playerId=p.id;this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);}
-  disconnect(){if(this.socket){this.socket.removeAllListeners();this.socket.disconnect();this.socket=null;}for(const mesh of this.remotePlayers.values())this.scene.remove(mesh);this.remotePlayers.clear();this.roomCode=null;}
+  applyInventory(inventory={}){
+    if(inventory.resources)this.resources={...inventory.resources};if(inventory.storage)this.storage={...inventory.storage};
+    if(inventory.upgrades){this.upgrades={...inventory.upgrades};this.health=Math.min(this.health,this.upgrades.vida);}
+    this.emitHUD();
+  }
+  applyWorldSync(state={}){
+    this.hostId=state.hostId||this.hostId;this.isRoomHost=this.hostId===this.selfId;
+    for(const build of state.builds||[])this.applyBuild(build);
+    for(const data of Object.values(state.vehicles||{})){const v=this.vehicles.find(x=>x.userData.id===data.id);if(v){v.position.set(data.position.x,data.position.y,data.position.z);v.rotation.y=data.rotation||0;}}
+    this.syncRemotePlayers(state.players||[]);if(state.combat)this.applyCombatSnapshot(state.combat);
+  }
+  applyCombatSnapshot(snapshot={}){
+    this.kills=snapshot.kills||0;this.wave=snapshot.wave||1;this.endless=Boolean(snapshot.endless);this.bossIndex=snapshot.bossIndex||0;
+    const incoming=Array.isArray(snapshot.enemies)?snapshot.enemies:[],ids=new Set(incoming.map(e=>e.id));
+    for(const enemy of [...this.enemies])if(!ids.has(enemy.userData.netId)){this.scene.remove(enemy);this.enemies=this.enemies.filter(e=>e!==enemy);}
+    for(const data of incoming){let enemy=this.enemies.find(e=>e.userData.netId===data.id);if(!enemy){this.spawnEnemy(this.nextEnemyId||0);enemy=this.enemies[this.enemies.length-1];enemy.userData.netId=data.id;}enemy.position.set(data.position.x,0,data.position.z);enemy.userData.hp=data.hp;enemy.userData.maxHp=data.maxHp;enemy.userData.heavy=data.heavy;}
+    if(snapshot.boss){if(!this.boss){this.bossIndex=snapshot.boss.index;this.spawnBoss();}if(this.boss){this.boss.userData.netId=snapshot.boss.id;this.boss.userData.name=snapshot.boss.name;this.boss.position.set(snapshot.boss.position.x,0,snapshot.boss.position.z);this.boss.userData.hp=snapshot.boss.hp;this.boss.userData.maxHp=snapshot.boss.maxHp;}}
+    else if(this.boss){this.scene.remove(this.boss);this.boss=null;}
+    if(this.isRoomHost&&!this.boss&&this.bossIndex<5&&this.kills>=this.bossIndex*7+5)this.spawnBoss();
+    this.emitHUD();
+  }
+  syncRemotePlayers(players=[]){
+    const keep=new Set(players.filter(p=>p.id!==this.selfId&&p.connected!==false).map(p=>p.id));
+    for(const [id,mesh] of this.remotePlayers)if(!keep.has(id)){this.scene.remove(mesh);this.remotePlayers.delete(id);}
+    for(const p of players)if(p.id!==this.selfId&&p.connected!==false)this.addRemotePlayer(p);
+  }
+  addRemotePlayer(p){
+    let mesh=this.remotePlayers.get(p.id);
+    if(!mesh){mesh=new THREE.Group();const color=LOADOUTS[p.loadoutIndex||0].color;const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.25,.42),new THREE.MeshStandardMaterial({color,metalness:.7}));body.position.y=1.05;mesh.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.25,emissive:color,emissiveIntensity:.12}));head.position.y=1.95;mesh.add(head);mesh.userData.playerId=p.id;this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);}
+    mesh.userData.targetPosition=new THREE.Vector3(p.position?.x||0,0,p.position?.z||0);mesh.userData.targetRotation=p.rotation||0;mesh.position.copy(mesh.userData.targetPosition);mesh.rotation.y=p.rotation||0;
+  }
+  disconnect(){
+    if(this.socket){this.socket.removeAllListeners();this.socket.disconnect();this.socket=null;}
+    for(const mesh of this.remotePlayers.values())this.scene.remove(mesh);
+    this.remotePlayers.clear();this.roomCode=null;this.selfId=null;this.hostId=null;this.isRoomHost=false;this.networkSessionToken=null;
+  }
   look(dx,dy){const s=Number(this.settings.sensitivity)||1;this.yaw-=dx*.002*s;this.pitch=clamp(this.pitch-dy*.002*s,-1.35,1.35);}
   jump(){if(this.grounded&&!this.inVehicle){this.velocityY=7.2;this.grounded=false;}}
   toast(message){this.onToast?.(message);}
