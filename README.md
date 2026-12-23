@@ -90,9 +90,10 @@ Não coloques segredos no repositório. O ficheiro `.env` é ignorado pelo Git; 
 ```bash
 npm run check
 npm run build
+npm run test:vehicle
 npm run test:multiplayer
 ``
-O teste multiplayer inicia dois clientes Socket.IO contra um servidor temporário e verifica criação/entrada de sala, PvP, construção partilhada, ocupação exclusiva e movimento sincronizado de um veículo. O workflow GitHub Actions executa os três comandos em cada push às branches de desenvolvimento e em pull requests.
+O teste de física verifica aceleração, travagem/marcha-atrás, direção, colisões e limites do mapa. O teste multiplayer inicia dois clientes Socket.IO contra um servidor temporário e verifica criação/entrada de sala, PvP, dano dos dez loadouts, construção partilhada, ocupação exclusiva, movimento sincronizado e libertação de veículo. O workflow GitHub Actions executa verificações, build e ambos os testes em cada push às branches de desenvolvimento e em pull requests.
 
 Nota: os cortes, amolgadelas e queimaduras são efeitos visuais e separação de membros nos modelos humanoides procedurais atuais; não são ainda simulação de corte físico arbitrário de qualquer malha 3D importada.
 
