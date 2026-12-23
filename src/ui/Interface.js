@@ -1,9 +1,9 @@
 import { io } from 'socket.io-client';
 
 export class Interface {
-  constructor({ onStart, onExit, onSettings, onToggleView, onInteract, onBuild, onRide }) {
+  constructor({ onStart, onExit, onSettings, onToggleView, onInteract, onBuild, onRide, onMine, onPlace }) {
     this.onStart = onStart; this.onExit = onExit; this.onSettings = onSettings; this.onToggleView = onToggleView;
-    this.onInteract = onInteract; this.onBuild = onBuild; this.onRide = onRide;
+    this.onInteract = onInteract; this.onBuild = onBuild; this.onRide = onRide; this.onMine = onMine; this.onPlace = onPlace;
     this.settings = this.readSettings();
     this.socket = null;
   }
@@ -49,7 +49,7 @@ export class Interface {
         <div class="hud-top"><div class="hud-logo">R:A <span>APEX</span></div><div id="status">SETOR ZERO</div><button data-action="toggle-view">VISTA</button><button data-action="exit">SAIR</button></div>
         <div class="crosshair">+</div><div class="hud-bottom"><div><small>INTEGRIDADE</small><strong>100%</strong></div><div><small>SETOR</small><strong>ZERO</strong></div><div><small>ARMA</small><strong>EMISSOR APEX</strong></div></div>
         <div id="touch-controls"><div id="joystick"><div id="stick-knob"></div></div><div id="look-zone"></div><button id="jump-button">JUMP</button></div>
-        <div id="players" class="players"></div><div id="sandbox-hud" class="sandbox-hud"><div class="resource-line"><span>FERRO <b id="res-ferro">12</b></span><span>COBRE <b id="res-cobre">5</b></span><span>SUCATA <b id="res-sucata">14</b></span><span>CRISTAL <b id="res-cristal">2</b></span></div><div class="upgrade-line" id="upgrade-line">VIDA 100 · BLINDAGEM 0 · VELOCIDADE 1.0 · ARMA 1</div><div class="build-line" id="build-line">B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA</div></div><div class="mobile-actions"><button data-action="interact">E · USAR</button><button data-action="build">CONSTRUIR</button><button data-action="ride">F · VEÍCULO</button></div>
+        <div id="players" class="players"></div><div id="sandbox-hud" class="sandbox-hud"><div class="resource-line"><span>FERRO <b id="res-ferro">12</b></span><span>COBRE <b id="res-cobre">5</b></span><span>SUCATA <b id="res-sucata">14</b></span><span>CRISTAL <b id="res-cristal">2</b></span></div><div class="upgrade-line" id="upgrade-line">VIDA 100 · BLINDAGEM 0 · VELOCIDADE 1.0 · ARMA 1</div><div class="build-line" id="build-line">B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA</div></div><div class="mobile-actions"><button data-action="interact">E · USAR</button><button data-action="build">CONSTRUIR</button><button data-action="mine">MINAR</button><button data-action="place">COLOCAR</button><button data-action="ride">F · VEÍCULO</button></div>
       </section>
       <div id="toast" class="toast hidden"></div>`;
     this.root.addEventListener('click', (e) => {
@@ -76,6 +76,8 @@ export class Interface {
     if (action === 'interact') this.onInteract?.();
     if (action === 'build') this.onBuild?.();
     if (action === 'ride') this.onRide?.();
+    if (action === 'mine') this.onMine?.();
+    if (action === 'place') this.onPlace?.();
     if (action === 'exit') { this.onExit(); this.disconnectBrowserSocket(); this.show('main-menu'); }
     if (action === 'save-settings') {
       this.settings = { volume: Number(this.root.querySelector('#volume').value), sensitivity: Number(this.root.querySelector('#sensitivity').value), quality: this.root.querySelector('#quality').value };
