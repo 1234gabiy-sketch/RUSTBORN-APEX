@@ -176,6 +176,17 @@ export class Game {
     const head=new THREE.Mesh(new THREE.IcosahedronGeometry(1.05,1),new THREE.MeshStandardMaterial({color:0x252c31,metalness:.8,roughness:.2,emissive:0xff321c,emissiveIntensity:1.6}));
     head.position.set(0,4.65,-.1);group.add(head);
     for(const side of [-1,1]){const limb=new THREE.Mesh(new THREE.BoxGeometry(.65,2.8,.7),this.enemyMaterials.hostile);limb.position.set(side*2,2.1,0);group.add(limb);}
+    if(index===1){
+      for(let i=0;i<8;i++){const a=i/8*Math.PI*2;const leg=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,3.4,8),this.enemyMaterials.hostile);leg.position.set(Math.cos(a)*2.4,1.2,Math.sin(a)*2.4);leg.rotation.z=Math.cos(a)*.75;leg.rotation.x=Math.sin(a)*.75;group.add(leg);}
+    } else if(index===2){
+      for(const side of [-1,1]){const tread=new THREE.Mesh(new THREE.BoxGeometry(.65,1.05,3.2),new THREE.MeshStandardMaterial({color:0x171d20,metalness:.7,roughness:.65}));tread.position.set(side*2,1.05,0);group.add(tread);}
+      const cannon=new THREE.Mesh(new THREE.CylinderGeometry(.28,.38,2.4,10),this.enemyMaterials.hostile);cannon.rotation.x=Math.PI/2;cannon.position.set(0,2.8,-1.5);group.add(cannon);
+    } else if(index===3){
+      for(const side of [-1,1]){const wing=new THREE.Mesh(new THREE.BoxGeometry(2.8,.18,2.1),new THREE.MeshStandardMaterial({color:0x596c78,metalness:.8,roughness:.25,emissive:0x12313e,emissiveIntensity:.7}));wing.position.set(side*2.35,3.1,.35);wing.rotation.z=side*-.22;group.add(wing);}
+    } else if(index===4){
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(2.7,.16,10,40),new THREE.MeshStandardMaterial({color:0xa66be8,metalness:.6,emissive:0x5b1b8c,emissiveIntensity:1.6}));ring.position.y=3.5;ring.rotation.x=Math.PI/2;group.add(ring);
+      for(let i=0;i<5;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.22,1.25,8),this.enemyMaterials.glow);spike.position.set((i-2)*.55,5.25,-.1);group.add(spike);}
+    }
     group.position.copy(this.player.position).add(new THREE.Vector3(0,0,-13));group.userData={kind:'boss',name,index,hp:(900+index*450)*scale,maxHp:(900+index*450)*scale,damage:(22+index*5)*scale,speed:1.45+index*.12,attack:0};
     this.scene.add(group);this.boss=group;this.toast('ALERTA DE BOSS · '+name);this.emitHUD();
   }
