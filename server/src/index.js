@@ -61,11 +61,17 @@ function publicRoom(room) {
 function roomList() {
   return [...rooms.values()].filter((r) => r.players.size < 10).map(publicRoom);
 }
+function publicCombat(combat) {
+  return {
+    enemies: combat.enemies, boss: combat.boss, bossIndex: combat.bossIndex,
+    kills: combat.kills, wave: combat.wave, endless: combat.endless, updatedAt: combat.updatedAt,
+  };
+}
 function roomSnapshot(room) {
   return {
     code: room.code, difficulty: room.difficulty, pvp: room.pvp,
     hostId: room.hostId, players: [...room.players.values()].filter((p) => p.connected).map(publicPlayer),
-    builds: room.builds, nodes: [...room.nodes.entries()].map(([id, node]) => ({ id, hp: node.hp })), consumedNodes: [...room.consumedNodes], vehicles: Object.fromEntries(Object.entries(room.vehicles).map(([id, vehicle]) => [id, { ...vehicle, occupied: room.vehicleOwners.has(id) }])), combat: room.combat,
+    builds: room.builds, nodes: [...room.nodes.entries()].map(([id, node]) => ({ id, hp: node.hp })), consumedNodes: [...room.consumedNodes], vehicles: Object.fromEntries(Object.entries(room.vehicles).map(([id, vehicle]) => [id, { ...vehicle, occupied: room.vehicleOwners.has(id) }])), combat: publicCombat(room.combat),
   };
 }
 function sendInventory(player) {
@@ -323,7 +329,7 @@ io.on('connection', (socket) => {
       wave: Math.max(room.combat.wave || 1, Math.max(1, Number(payload.wave) || 1)),
       endless: Boolean(room.combat.endless || payload.endless), updatedAt: Date.now(),
     };
-    broadcastRoom(room, 'combat:world:snapshot', room.combat);
+    broadcastRoom(room, 'combat:world:snapshot', publicCombat(room.combat));
   });
 
   socket.on('combat:world:hit', (payload = {}) => {
