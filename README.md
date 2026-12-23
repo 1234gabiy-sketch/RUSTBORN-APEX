@@ -77,6 +77,25 @@ Não coloques segredos no repositório. O ficheiro `.env` é ignorado pelo Git; 
 - Reconexão automática com recuperação da sessão durante 45 segundos.
 - Limites de resolução, antialiasing e sombras reduzidos automaticamente em dispositivos móveis.
 
+## Fase de melhoria — apresentação, dano e condução
+- Piloto e avatares remotos com articulações e animações de movimento.
+- Robôs hostis com animações de braços, pernas e cabeça.
+- Efeitos de impacto por arma: cortes, perfurações, marcas de bala, amolgadelas, queimaduras e energia.
+- Golpes cortantes podem separar membros dos modelos humanoides procedurais; os fragmentos caem e desaparecem após alguns segundos.
+- Moto e buggy com aceleração, travagem, marcha-atrás, direção, inclinação, rodas animadas e velocímetro.
+- Melhor gestão de cor e tone mapping no renderer Three.js.
+- Eventos de impacto replicados aos restantes jogadores da sala.
+
+### Testes automatizados
+```bash
+npm run check
+npm run build
+npm run test:multiplayer
+``
+O teste multiplayer inicia dois clientes Socket.IO contra um servidor temporário e verifica criação/entrada de sala, PvP, construção partilhada, ocupação exclusiva e movimento sincronizado de um veículo. O workflow GitHub Actions executa os três comandos em cada push às branches de desenvolvimento e em pull requests.
+
+Nota: os cortes, amolgadelas e queimaduras são efeitos visuais e separação de membros nos modelos humanoides procedurais atuais; não são ainda simulação de corte físico arbitrário de qualquer malha 3D importada.
+
 ## Fase 5 — Preparação de produção
 - Scripts separados para desenvolvimento, build, verificação e arranque de produção.
 - Express serve o cliente compilado e Socket.IO na mesma origem.
