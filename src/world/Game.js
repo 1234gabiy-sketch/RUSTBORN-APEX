@@ -28,10 +28,10 @@ export class Game {
     this.scene.background = new THREE.Color(0x89949a);
     this.scene.fog = new THREE.Fog(0x89949a, 42, 180);
     this.camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 320);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.isMobile(), powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.isMobile() ? 1.25 : 1.6));
     this.renderer.setSize(innerWidth, innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.isMobile();
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.clock = new THREE.Clock();
     this.keys = new Set();
@@ -58,13 +58,13 @@ export class Game {
     this.settings = { ...this.settings, ...settings };
     localStorage.setItem('ra-settings', JSON.stringify(this.settings));
     const scale = this.settings.quality === 'baixo' ? 1 : this.settings.quality === 'medio' ? 1.35 : 1.8;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, scale));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, scale, this.isMobile()?1.25:1.8));this.renderer.shadowMap.enabled=this.settings.quality!=='baixo'&&!this.isMobile();
   }
 
   buildWorld() {
     this.scene.add(new THREE.HemisphereLight(0xc9d9e3, 0x40372c, 2));
     const sun = new THREE.DirectionalLight(0xffdfb0, 3.2);
-    sun.position.set(-24, 38, 18); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    sun.position.set(-24, 38, 18); sun.castShadow = true; sun.shadow.mapSize.set(this.isMobile()?512:1024, this.isMobile()?512:1024);
     sun.shadow.camera.left = -75; sun.shadow.camera.right = 75; sun.shadow.camera.top = 75; sun.shadow.camera.bottom = -75;
     this.scene.add(sun);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshStandardMaterial({ color: 0x77766b, roughness: 1 }));
