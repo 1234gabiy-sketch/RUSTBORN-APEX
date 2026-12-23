@@ -1,0 +1,27 @@
+name: RUSTBORN APEX CI
+
+on:
+  push:
+    branches: ["main", "upgrade/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --include=dev
+      - name: Syntax checks
+        run: npm run check
+      - name: Production build
+        run: npm run build
+      - name: Multiplayer smoke test
+        run: npm run test:multiplayer
