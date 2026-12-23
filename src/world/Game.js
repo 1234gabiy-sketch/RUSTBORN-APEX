@@ -81,9 +81,12 @@ export class Game {
       dark: new THREE.MeshStandardMaterial({ color: 0x242d30, roughness: .72 }),
       yellow: new THREE.MeshStandardMaterial({ color: 0xb18a3d, roughness: .75 }),
     };
+    this.solidObstacles=[];
     const box = (x,y,z,sx,sy,sz,mat,rot=0) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
-      mesh.position.set(x,y,z); mesh.rotation.y=rot; mesh.castShadow=true; mesh.receiveShadow=true; this.scene.add(mesh); return mesh;
+      mesh.position.set(x,y,z); mesh.rotation.y=rot; mesh.castShadow=true; mesh.receiveShadow=true; this.scene.add(mesh);
+      const c=Math.abs(Math.cos(rot)),sn=Math.abs(Math.sin(rot));this.solidObstacles.push({x,z,halfX:c*sx/2+sn*sz/2,halfZ:sn*sx/2+c*sz/2});
+      return mesh;
     };
     // Três regiões visuais: deserto, charco tóxico e planalto mineral.
     const zone = (x,z,r,color,opacity) => {
@@ -670,6 +673,9 @@ export class Game {
       const nextPosition = vehicle.position.clone().addScaledVector(vehicleForward, data.speed * dt);
       nextPosition.x = clamp(nextPosition.x, -124, 124);
       nextPosition.z = clamp(nextPosition.z, -124, 124);
+      const footprint=data.kind==='buggy'?{x:1.25,z:1.7}:{x:.48,z:1.05};
+      const blocked=(this.solidObstacles||[]).some(obstacle=>Math.abs(nextPosition.x-obstacle.x)<obstacle.halfX+footprint.x&&Math.abs(nextPosition.z-obstacle.z)<obstacle.halfZ+footprint.z);
+      if(blocked){nextPosition.copy(vehicle.position);data.speed*=-.16;}
       vehicle.position.copy(nextPosition);
       this.yaw = vehicle.rotation.y;
       this.player.position.copy(vehicle.position);
