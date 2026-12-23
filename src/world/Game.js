@@ -472,7 +472,9 @@ export class Game {
     this.hostId=state.hostId||this.hostId;this.isRoomHost=this.hostId===this.selfId;
     for(const build of state.builds||[])this.applyBuild(build);
     for(const data of Object.values(state.vehicles||{})){const v=this.vehicles.find(x=>x.userData.id===data.id);if(v){v.position.set(data.position.x,data.position.y,data.position.z);v.rotation.y=data.rotation||0;}}
-    this.syncRemotePlayers(state.players||[]);if(state.combat)this.applyCombatSnapshot(state.combat);
+    for(const nodeState of state.nodes||[]){const node=this.nodes.find(n=>n.userData.id===nodeState.id);if(node)node.userData.hp=nodeState.hp;}
+    for(const id of state.consumedNodes||[]){const node=this.nodes.find(n=>n.userData.id===id);if(node){this.scene.remove(node);this.nodes=this.nodes.filter(n=>n!==node);}}
+    this.syncRemotePlayers(state.players||[]);if(state.combat&&(state.combat.updatedAt||state.combat.enemies?.length||state.combat.boss))this.applyCombatSnapshot(state.combat);
   }
   applyCombatSnapshot(snapshot={}){
     const previousBossIndex=this.bossIndex,previousKills=this.kills;
