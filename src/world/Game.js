@@ -440,7 +440,7 @@ export class Game {
     this.socket.on('room:joined',(room)=>{
       this.selfId=room.selfId;this.roomCode=room.code;this.hostId=room.hostId;this.isRoomHost=this.hostId===this.selfId;this.pvp=Boolean(room.pvp);this.difficulty=room.difficulty||this.difficulty;
       this.networkSessionToken=room.sessionToken||this.networkSessionToken;if(this.networkSessionToken)sessionStorage.setItem('ra-session-'+room.code,this.networkSessionToken);
-      const me=room.players.find(p=>p.id===room.selfId);this.setLoadout(me?.loadoutIndex||0,false);this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);
+      const me=room.players.find(p=>p.id===room.selfId);if(me){this.player.position.set(me.position.x,0,me.position.z);this.yaw=me.rotation||0;this.health=me.health??this.health;}this.setLoadout(me?.loadoutIndex||0,false);this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);
       this.onStatus?.('SALA '+room.code+' · '+room.difficulty.toUpperCase()+' · '+(this.pvp?'PVP':'COOP'));
     });
     this.socket.on('world:sync',(state)=>this.applyWorldSync(state));
