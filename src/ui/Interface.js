@@ -1,8 +1,8 @@
 import { io } from 'socket.io-client';
 
 export class Interface {
-  constructor({ onStart, onExit, onSettings }) {
-    this.onStart = onStart; this.onExit = onExit; this.onSettings = onSettings;
+  constructor({ onStart, onExit, onSettings, onToggleView }) {
+    this.onStart = onStart; this.onExit = onExit; this.onSettings = onSettings; this.onToggleView = onToggleView;
     this.settings = this.readSettings();
     this.socket = null;
   }
@@ -40,12 +40,12 @@ export class Interface {
           <label>Volume geral <output id="volume-value">${this.settings.volume}%</output><input id="volume" type="range" min="0" max="100" value="${this.settings.volume}" /></label>
           <label>Sensibilidade do rato/toque <output id="sensitivity-value">${this.settings.sensitivity}</output><input id="sensitivity" type="range" min="0.2" max="3" step="0.1" value="${this.settings.sensitivity}" /></label>
           <label>Qualidade gráfica<select id="quality"><option value="baixo">Baixo</option><option value="medio">Médio</option><option value="alto">Alto</option></select></label>
-          <div class="controls-info"><b>PC</b> WASD mover · Espaço saltar · Rato olhar · ESC libertar rato<br/><b>MOBILE</b> Joystick esquerdo mover · Arrastar lado direito olhar · JUMP saltar</div>
+          <div class="controls-info"><b>PC</b> WASD mover · Espaço saltar · Rato olhar · V alternar câmara · ESC libertar rato<br/><b>MOBILE</b> Joystick esquerdo mover · Arrastar lado direito olhar · VISTA alternar câmara · JUMP saltar</div>
           <button class="primary" data-action="save-settings">GUARDAR CONFIGURAÇÕES</button>
         </div>
       </section>
       <section id="game-hud" class="hidden">
-        <div class="hud-top"><div class="hud-logo">R:A <span>APEX</span></div><div id="status">SETOR ZERO</div><button data-action="exit">SAIR</button></div>
+        <div class="hud-top"><div class="hud-logo">R:A <span>APEX</span></div><div id="status">SETOR ZERO</div><button data-action="toggle-view">VISTA</button><button data-action="exit">SAIR</button></div>
         <div class="crosshair">+</div><div class="hud-bottom"><div><small>INTEGRIDADE</small><strong>100%</strong></div><div><small>SETOR</small><strong>ZERO</strong></div><div><small>ARMA</small><strong>EMISSOR APEX</strong></div></div>
         <div id="touch-controls"><div id="joystick"><div id="stick-knob"></div></div><div id="look-zone"></div><button id="jump-button">JUMP</button></div>
         <div id="players" class="players"></div>
@@ -71,6 +71,7 @@ export class Interface {
     if (action === 'multi') { this.show('multi-menu'); this.refreshRooms(); }
     if (action === 'settings') this.show('settings-menu');
     if (action === 'home') { this.disconnectBrowserSocket(); this.show('main-menu'); }
+    if (action === 'toggle-view') this.onToggleView?.();
     if (action === 'exit') { this.onExit(); this.disconnectBrowserSocket(); this.show('main-menu'); }
     if (action === 'save-settings') {
       this.settings = { volume: Number(this.root.querySelector('#volume').value), sensitivity: Number(this.root.querySelector('#sensitivity').value), quality: this.root.querySelector('#quality').value };
