@@ -451,7 +451,7 @@ export class Game {
     this.socket.on('world:action:error',(error)=>this.toast(error.message||'AÇÃO RECUSADA'));
     this.socket.on('world:vehicle:occupied',({vehicleId})=>{const v=this.vehicles.find(x=>x.userData.id===vehicleId);if(v)v.userData.occupied=true;});
     this.socket.on('world:vehicle:released',({vehicleId,playerId})=>{const v=this.vehicles.find(x=>x.userData.id===vehicleId);if(v)v.userData.occupied=false;if(playerId===this.selfId)this.inVehicle=null;this.emitHUD();});
-    this.socket.on('world:vehicle:moved',(data)=>{const v=this.vehicles.find(x=>x.userData.id===data.vehicleId);if(v){v.position.set(data.position.x,data.position.y,data.position.z);v.rotation.y=data.rotation;}});
+    this.socket.on('world:vehicle:moved',(data)=>{const v=this.vehicles.find(x=>x.userData.id===data.vehicleId);if(v&&data.playerId!==this.selfId){v.userData.targetPosition=new THREE.Vector3(data.position.x,data.position.y,data.position.z);v.userData.targetRotation=data.rotation;}});
     this.socket.on('combat:world:snapshot',(snapshot)=>this.applyCombatSnapshot(snapshot));
     this.socket.on('player:joined',(p)=>this.addRemotePlayer(p));
     this.socket.on('player:damaged',(p)=>{this.health=p.health;this.toast('ATINGIDO POR '+p.attacker+' · -'+p.damage);this.emitHUD();});
@@ -531,6 +531,7 @@ export class Game {
     this.beacon.rotation.y+=dt*.7;
     for(const bot of this.npcs){const t=performance.now()*.00025+bot.userData.phase;bot.position.x=bot.userData.origin.x+Math.sin(t)*2.5;bot.position.z=bot.userData.origin.z+Math.cos(t*.8)*2.5;bot.rotation.y=Math.sin(t)*.5;}
     for(const mesh of this.remotePlayers.values()){if(mesh.userData.targetPosition){mesh.position.lerp(mesh.userData.targetPosition,Math.min(1,dt*12));mesh.rotation.y+=(mesh.userData.targetRotation-mesh.rotation.y)*Math.min(1,dt*12);}}
+    for(const vehicle of this.vehicles){if(vehicle!==this.inVehicle&&vehicle.userData.targetPosition){vehicle.position.lerp(vehicle.userData.targetPosition,Math.min(1,dt*10));vehicle.rotation.y+=(vehicle.userData.targetRotation-vehicle.rotation.y)*Math.min(1,dt*10);}}
     if(this.socket?.connected){this.networkTick=(this.networkTick||0)+dt;if(this.networkTick>.05){this.networkTick=0;this.socket.emit('player:update',{position:this.player.position,rotation:this.yaw,weaponLevel:this.upgrades.arma,health:this.health,loadoutIndex:this.loadoutIndex});if(this.inVehicle)this.socket.emit('world:vehicle:update',{vehicleId:this.inVehicle.userData.id,position:this.inVehicle.position,rotation:this.inVehicle.rotation.y});}if(this.isRoomHost){this.networkSnapshotClock+=dt;if(this.networkSnapshotClock>.12){this.networkSnapshotClock=0;this.socket.emit('combat:world:snapshot',{enemies:this.enemies.filter(e=>e.parent).map(e=>({id:e.userData.netId,position:e.position,hp:e.userData.hp,maxHp:e.userData.maxHp,heavy:e.userData.heavy,speed:e.userData.speed})),boss:this.boss?{id:this.boss.userData.netId,name:this.boss.userData.name,index:this.boss.userData.index,position:this.boss.position,hp:this.boss.userData.hp,maxHp:this.boss.userData.maxHp}:null,bossIndex:this.bossIndex,kills:this.kills,wave:this.wave,endless:this.endless});}}}
   }
   animate=()=>{requestAnimationFrame(this.animate);const dt=Math.min(this.clock.getDelta(),.05);this.update(dt);this.renderer.render(this.scene,this.camera);};
