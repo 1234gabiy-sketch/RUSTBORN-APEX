@@ -1,8 +1,9 @@
 import { io } from 'socket.io-client';
 
 export class Interface {
-  constructor({ onStart, onExit, onSettings, onToggleView }) {
+  constructor({ onStart, onExit, onSettings, onToggleView, onInteract, onBuild, onRide }) {
     this.onStart = onStart; this.onExit = onExit; this.onSettings = onSettings; this.onToggleView = onToggleView;
+    this.onInteract = onInteract; this.onBuild = onBuild; this.onRide = onRide;
     this.settings = this.readSettings();
     this.socket = null;
   }
@@ -48,7 +49,7 @@ export class Interface {
         <div class="hud-top"><div class="hud-logo">R:A <span>APEX</span></div><div id="status">SETOR ZERO</div><button data-action="toggle-view">VISTA</button><button data-action="exit">SAIR</button></div>
         <div class="crosshair">+</div><div class="hud-bottom"><div><small>INTEGRIDADE</small><strong>100%</strong></div><div><small>SETOR</small><strong>ZERO</strong></div><div><small>ARMA</small><strong>EMISSOR APEX</strong></div></div>
         <div id="touch-controls"><div id="joystick"><div id="stick-knob"></div></div><div id="look-zone"></div><button id="jump-button">JUMP</button></div>
-        <div id="players" class="players"></div>
+        <div id="players" class="players"></div><div id="sandbox-hud" class="sandbox-hud"><div class="resource-line"><span>FERRO <b id="res-ferro">12</b></span><span>COBRE <b id="res-cobre">5</b></span><span>SUCATA <b id="res-sucata">14</b></span><span>CRISTAL <b id="res-cristal">2</b></span></div><div class="upgrade-line" id="upgrade-line">VIDA 100 · BLINDAGEM 0 · VELOCIDADE 1.0 · ARMA 1</div><div class="build-line" id="build-line">B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA</div></div><div class="mobile-actions"><button data-action="interact">E · USAR</button><button data-action="build">CONSTRUIR</button><button data-action="ride">F · VEÍCULO</button></div>
       </section>
       <div id="toast" class="toast hidden"></div>`;
     this.root.addEventListener('click', (e) => {
@@ -72,6 +73,9 @@ export class Interface {
     if (action === 'settings') this.show('settings-menu');
     if (action === 'home') { this.disconnectBrowserSocket(); this.show('main-menu'); }
     if (action === 'toggle-view') this.onToggleView?.();
+    if (action === 'interact') this.onInteract?.();
+    if (action === 'build') this.onBuild?.();
+    if (action === 'ride') this.onRide?.();
     if (action === 'exit') { this.onExit(); this.disconnectBrowserSocket(); this.show('main-menu'); }
     if (action === 'save-settings') {
       this.settings = { volume: Number(this.root.querySelector('#volume').value), sensitivity: Number(this.root.querySelector('#sensitivity').value), quality: this.root.querySelector('#quality').value };
@@ -109,6 +113,12 @@ export class Interface {
       this.root.querySelector('#room-code').value = button.dataset.room;
       this.action('join-room');
     }));
+  }
+  setGameState(state = {}) {
+    if (state.resources) for (const [key, value] of Object.entries(state.resources)) { const el = this.root.querySelector('#res-' + key); if (el) el.textContent = value; }
+    if (state.upgrades) { const u = state.upgrades; this.root.querySelector('#upgrade-line').textContent = 'VIDA ' + u.vida + ' · BLINDAGEM ' + u.blindagem + ' · VELOCIDADE ' + u.velocidade.toFixed(2) + ' · ARMA ' + u.arma; }
+    const build = this.root.querySelector('#build-line'); if (build) build.textContent = state.buildMode ? 'CONSTRUÇÃO ATIVA · ' + state.buildType.toUpperCase() + ' · CLIQUE PARA COLOCAR' : 'B CONSTRUIR · 1 PAREDE · 2 PISO · 3 PORTA · 4 JANELA';
+    const ride = this.root.querySelector('[data-action="ride"]'); if (ride) ride.textContent = state.vehicle ? 'SAIR DO ' + state.vehicle.toUpperCase() : 'F · VEÍCULO';
   }
   setStatus(status) { const el = this.root.querySelector('#status'); if (el) el.textContent = status; }
   setPlayers(players = []) { const el = this.root.querySelector('#players'); if (el) el.textContent = `PILOTOS NA SALA: ${players.length}/10`; }
