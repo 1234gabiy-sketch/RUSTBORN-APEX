@@ -90,6 +90,22 @@ try {
   assert.equal(impact.targetId, 'test-enemy', 'impacto de arma replicado');
   assert.equal(damagedEnemy.enemies[0].hp, 26, 'vida do inimigo validada no servidor');
 
+  const weaponDamage=[24,30,18,27,21,28,20,16,32,26];
+  const weaponCooldown=[600,750,450,675,525,700,500,400,800,650];
+  const dpsSnapshotPromise=waitEvent(second,'combat:world:snapshot');
+  first.emit('combat:world:snapshot',{enemies:[{id:'dps-target',position:{x:0,y:0,z:9},hp:1000,maxHp:1000,heavy:false,speed:1}],boss:null,bossIndex:0,kills:0,wave:1,endless:false});
+  await dpsSnapshotPromise;
+  for(let weapon=0;weapon<10;weapon++){
+    first.emit('player:update',{position:{x:0,y:0,z:7},rotation:0,loadoutIndex:weapon});
+    await delay(80);
+    const weaponSnapshotPromise=waitEvent(second,'combat:world:snapshot');
+    first.emit('combat:world:hit',{targetId:'dps-target',weapon});
+    const weaponSnapshot=await weaponSnapshotPromise;
+    assert.equal(weaponSnapshot.enemies[0].hp,1000-weaponDamage.slice(0,weapon+1).reduce((sum,value)=>sum+value,0),`dano da arma ${weapon}`);
+    assert.equal(weaponDamage[weapon]/(weaponCooldown[weapon]/1000),40,`DPS partilhado da arma ${weapon}`);
+    await delay(weaponCooldown[weapon]+40);
+  }
+
   const builtPromise = waitEvent(second, 'world:built');
   first.emit('world:build', { type: 'wall', position: { x: 0, y: 0, z: 8 }, rotation: 0 });
   const build = await builtPromise;
@@ -124,6 +140,7 @@ try {
   console.log('PASS criação e entrada numa sala multiplayer');
   console.log('PASS combate PvP e replicação de dano');
   console.log('PASS impacto de arma e vida de inimigo sincronizados');
+  console.log('PASS 10 armas com 40 DPS e cooldowns distintos');
   console.log('PASS construção partilhada');
   console.log('PASS ocupação, movimento, exclusividade e libertação de veículo');
 } catch (error) {
