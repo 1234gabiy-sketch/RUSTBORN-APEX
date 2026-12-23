@@ -336,30 +336,36 @@ export class Game {
   }
   mine(node) {
     if(!node.parent||node.userData.kind!=='node')return;
+    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:resource:mine',{nodeId:node.userData.id,type:node.userData.type,position:node.position,pickup:false});return;}
     node.userData.hp-=1;node.scale.multiplyScalar(.91);
     if(node.userData.hp<=0){const type=node.userData.type;this.resources[type]=(this.resources[type]||0)+ (type==='cristal'?1:3);this.scene.remove(node);this.nodes=this.nodes.filter(n=>n!==node);this.toast('+'+(type==='cristal'?1:3)+' '+type.toUpperCase());this.emitHUD();}
     else this.toast('MINERAÇÃO '+(4-node.userData.hp)+'/3');
   }
   collect(item) {
+    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:resource:mine',{nodeId:item.userData.id,type:item.userData.type,position:item.position,pickup:true});return;}
     const {type,amount}=item.userData;this.resources[type]=(this.resources[type]||0)+amount;this.scene.remove(item);this.nodes=this.nodes.filter(n=>n!==item);this.toast('+'+amount+' SUCATA');this.emitHUD();
   }
   toggleBuild(){this.buildMode=!this.buildMode;this.toast(this.buildMode?'CONSTRUÇÃO ATIVA · 1-4 ESCOLHEM PEÇA':'CONSTRUÇÃO DESATIVADA');this.emitHUD();}
   setBuildType(type){this.buildType=type;this.buildMode=true;this.toast('PEÇA: '+type.toUpperCase());this.emitHUD();}
   canPay(cost){return Object.entries(cost).every(([k,v])=>(this.resources[k]||0)>=v);}
   pay(cost){for(const [k,v] of Object.entries(cost))this.resources[k]-=v;}
+  applyBuild(build) {
+    if(this.builtIds?.has(build.id))return;
+    this.builtIds ||= new Set();this.builtIds.add(build.id);
+    const specs={wall:[2,2.4,.28],floor:[2,.18,2],door:[2,2.4,.28],window:[2,2.4,.28]};
+    const [sx,sy,sz]=specs[build.type]||specs.wall;
+    const material=new THREE.MeshStandardMaterial({color:build.type==='window'?0x79c6c1:0x8b6148,metalness:.35,roughness:.75,transparent:build.type==='window',opacity:build.type==='window'?.55:1});
+    const addPiece=(geo,x,y,z)=>{const piece=new THREE.Mesh(geo,material);piece.position.set(x,y,z);piece.rotation.y=build.rotation||0;piece.castShadow=true;piece.receiveShadow=true;piece.userData={kind:'built',type:build.type,buildId:build.id};this.scene.add(piece);};
+    const {x,z}=build.position;
+    if(build.type==='door'){addPiece(new THREE.BoxGeometry(.55,sy,sz),x-.72,sy/2,z);addPiece(new THREE.BoxGeometry(.55,sy,sz),x+.72,sy/2,z);addPiece(new THREE.BoxGeometry(.85,.35,sz),x,sy-.175,z);}
+    else addPiece(new THREE.BoxGeometry(sx,sy,sz),x,build.type==='floor'?.1:sy/2,z);
+  }
   placeBuild(){
     const cost=BUILD_COST[this.buildType];if(!this.canPay(cost))return this.toast('RECURSOS INSUFICIENTES');
     const dir=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
     const pos=this.player.position.clone().addScaledVector(dir,3.2);pos.x=Math.round(pos.x/2)*2;pos.z=Math.round(pos.z/2)*2;
-    const specs={wall:[2,2.4,.28],floor:[2,.18,2],door:[2,2.4,.28],window:[2,2.4,.28]};
-    const [sx,sy,sz]=specs[this.buildType];const material=new THREE.MeshStandardMaterial({color:this.buildType==='window'?0x79c6c1:0x8b6148,metalness:.35,roughness:.75,transparent:this.buildType==='window',opacity:this.buildType==='window'?.55:1});
-    const addPiece=(geo,x,y,z)=>{const piece=new THREE.Mesh(geo,material);piece.position.set(x,y,z);piece.rotation.y=this.yaw;piece.castShadow=true;piece.receiveShadow=true;piece.userData={kind:'built',type:this.buildType};this.scene.add(piece);};
-    if(this.buildType==='door'){
-      addPiece(new THREE.BoxGeometry(.55,sy,sz),pos.x-.72,sy/2,pos.z);
-      addPiece(new THREE.BoxGeometry(.55,sy,sz),pos.x+.72,sy/2,pos.z);
-      addPiece(new THREE.BoxGeometry(.85,.35,sz),pos.x,sy-.175,pos.z);
-    }else addPiece(new THREE.BoxGeometry(sx,sy,sz),pos.x,this.buildType==='floor'?.1:sy/2,pos.z);
-    this.pay(cost);this.toast(this.buildType.toUpperCase()+' CONSTRUÍDO');this.emitHUD();
+    if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('world:build',{type:this.buildType,position:{x:pos.x,y:0,z:pos.z},rotation:this.yaw});return;}
+    this.pay(cost);this.applyBuild({id:'solo-'+Date.now()+'-'+Math.random(),type:this.buildType,position:{x:pos.x,y:0,z:pos.z},rotation:this.yaw});this.toast(this.buildType.toUpperCase()+' CONSTRUÍDO');this.emitHUD();
   }
 
   interact() {
@@ -367,9 +373,12 @@ export class Game {
     const nearest=(list,max)=>list.map(o=>({o,d:o.position.distanceTo(p)})).filter(x=>x.d<max).sort((a,b)=>a.d-b.d)[0]?.o;
     const furniture=nearest(this.furniture,3.5);
     if(furniture){const kind=furniture.userData.kind;
-      if(kind==='bancada'){if(this.upgrades.arma>=20)this.toast('ARSENAL NO NÍVEL MÁXIMO');else if(this.resources.ferro>=2&&this.resources.sucata>=2){this.resources.ferro-=2;this.resources.sucata-=2;this.upgrades.arma++;this.toast('ARSENAL COMPLETO MELHORADO · TODAS AS ARMAS NÍVEL '+this.upgrades.arma);}else this.toast('MELHORIA GLOBAL: 2 FERRO + 2 SUCATA');}
-      if(kind==='bau'){for(const k of MATERIALS){this.storage[k]+=this.resources[k];this.resources[k]=0;}this.toast('RECURSOS GUARDADOS NO BAÚ');}
-      if(kind==='estacao'){if(this.resources.cobre>=2&&this.resources.cristal>=1){this.resources.cobre-=2;this.resources.cristal--;this.upgrades.vida+=25;this.upgrades.blindagem+=10;this.health=Math.min(this.upgrades.vida,this.health+25);this.toast('BLINDAGEM E VIDA MELHORADAS');}else if(this.resources.sucata>=5){this.resources.sucata-=5;this.upgrades.velocidade+=.15;this.toast('MOTORES DE MOVIMENTO MELHORADOS');}else this.toast('UPGRADE: 2 COBRE + 1 CRISTAL OU 5 SUCATA');}
+      if(this.mode==='multi'&&this.socket?.connected){if(kind==='bancada')this.socket.emit('world:inventory:action',{action:'upgrade',kind:'weapon'});else if(kind==='bau')this.socket.emit('world:inventory:action',{action:'store'});else if(kind==='estacao')this.socket.emit('world:inventory:action',{action:'upgrade',kind:this.resources.cobre>=2&&this.resources.cristal>=1?'armor':'speed'});this.toast('AÇÃO ENVIADA AO SERVIDOR');}
+      else {
+        if(kind==='bancada'){if(this.upgrades.arma>=20)this.toast('ARSENAL NO NÍVEL MÁXIMO');else if(this.resources.ferro>=2&&this.resources.sucata>=2){this.resources.ferro-=2;this.resources.sucata-=2;this.upgrades.arma++;this.toast('ARSENAL COMPLETO MELHORADO · TODAS AS ARMAS NÍVEL '+this.upgrades.arma);}else this.toast('MELHORIA GLOBAL: 2 FERRO + 2 SUCATA');}
+        if(kind==='bau'){for(const k of MATERIALS){this.storage[k]+=this.resources[k];this.resources[k]=0;}this.toast('RECURSOS GUARDADOS NO BAÚ');}
+        if(kind==='estacao'){if(this.resources.cobre>=2&&this.resources.cristal>=1){this.resources.cobre-=2;this.resources.cristal--;this.upgrades.vida+=25;this.upgrades.blindagem+=10;this.health=Math.min(this.upgrades.vida,this.health+25);this.toast('BLINDAGEM E VIDA MELHORADAS');}else if(this.resources.sucata>=5){this.resources.sucata-=5;this.upgrades.velocidade+=.15;this.toast('MOTORES DE MOVIMENTO MELHORADOS');}else this.toast('UPGRADE: 2 COBRE + 1 CRISTAL OU 5 SUCATA');}
+      }
       this.emitHUD();return;
     }
     const vehicle=nearest(this.vehicles,4);
