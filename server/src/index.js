@@ -88,6 +88,7 @@ function attachPlayer(socket, room, player) {
   if (!room.hostId) room.hostId = player.id;
   socket.emit('room:joined', { ...roomSnapshot(room), selfId: player.id, sessionToken: player.sessionToken });
   socket.emit('world:sync', roomSnapshot(room));
+  sendInventory(player);
   broadcastRoom(room, 'player:joined', publicPlayer(player));
   broadcastRoom(room, 'players:list', [...room.players.values()].filter((p) => p.connected).map(publicPlayer));
 }
@@ -189,6 +190,24 @@ io.on('connection', (socket) => {
     broadcastRoom(room, 'world:node:update', { nodeId, hp: node.hp, removed: node.hp <= 0 });
   });
 
+  socket.on('world:inventory:action', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
+    if (!room || !player) return;
+    if (payload.action === 'store') {
+      for (const key of RESOURCE_TYPES) { player.storage[key] += player.resources[key]; player.resources[key] = 0; }
+    } else if (payload.action === 'upgrade') {
+      const kind = String(payload.kind || '');
+      if (kind === 'weapon' && player.upgrades.arma < 20 && player.resources.ferro >= 2 && player.resources.sucata >= 2) {
+        player.resources.ferro -= 2; player.resources.sucata -= 2; player.upgrades.arma++; player.weaponLevel = player.upgrades.arma;
+      } else if (kind === 'armor' && player.resources.cobre >= 2 && player.resources.cristal >= 1) {
+        player.resources.cobre -= 2; player.resources.cristal--; player.upgrades.vida += 25; player.upgrades.blindagem += 10; player.health = Math.min(player.upgrades.vida, player.health + 25);
+      } else if (kind === 'speed' && player.resources.sucata >= 5) {
+        player.resources.sucata -= 5; player.upgrades.velocidade += .15;
+      } else { socket.emit('world:action:error', { message: 'RECURSOS INSUFICIENTES OU LIMITE ATINGIDO' }); return; }
+    }
+    sendInventory(player);
+  });
+
   socket.on('world:build', (payload = {}) => {
     const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
     const type = String(payload.type || ''), cost = BUILD_COST[type], position = cleanPosition(payload.position);
@@ -257,6 +276,20 @@ io.on('connection', (socket) => {
       target.position = { x: 0, y: 0, z: 7 };
       if (target.socketId) io.to(target.socketId).emit('player:respawn', { health: target.health, position: target.position });
     }
+  });
+
+  socket.on('combat:world:player-damage', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode), host = room?.players.get(socket.data.playerId);
+    const target = room?.players.get(String(payload.targetId || ''));
+    if (!room || !host || room.hostId !== host.id || !target || !target.connected) return;
+    const damage = Math.max(0, Math.min(100, Number(payload.damage) || 0));
+    const absorbed = Math.min(target.upgrades.blindagem, damage * .55);
+    target.upgrades.blindagem -= absorbed;
+    target.health = Math.max(0, target.health - (damage - absorbed));
+    if (target.health <= 0) { target.health = target.upgrades.vida; target.position = { x: 0, y: 0, z: 7 }; }
+    if (target.socketId) io.to(target.socketId).emit('player:damaged', { health: target.health, damage, attacker: 'HOSTIL' });
+    broadcastRoom(room, 'player:health', { id: target.id, health: target.health, position: target.position });
+    sendInventory(target);
   });
 
   socket.on('combat:world:snapshot', (payload = {}) => {
