@@ -2,11 +2,17 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { randomBytes } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 app.get('/health', (_req, res) => res.json({ ok: true, game: 'RUSTBORN: APEX' }));
+
+const clientDist = resolve(dirname(fileURLToPath(import.meta.url)), '../../dist');
+app.use(express.static(clientDist));
+app.get(/.*/, (_req, res) => res.sendFile(resolve(clientDist, 'index.html')));
 
 const httpServer = createServer(app);
 const allowedOrigin = process.env.CLIENT_ORIGIN?.split(',').map((v) => v.trim()).filter(Boolean) ?? true;
