@@ -474,7 +474,7 @@ export class Game {
     this.socket.on('world:vehicle:released',({vehicleId,playerId})=>{const v=this.vehicles.find(x=>x.userData.id===vehicleId);if(v)v.userData.occupied=false;if(playerId===this.selfId)this.inVehicle=null;this.emitHUD();});
     this.socket.on('world:vehicle:moved',(data)=>{const v=this.vehicles.find(x=>x.userData.id===data.vehicleId);if(v&&data.playerId!==this.selfId){v.userData.targetPosition=new THREE.Vector3(data.position.x,data.position.y,data.position.z);v.userData.targetRotation=data.rotation;}});
     this.socket.on('combat:world:snapshot',(snapshot)=>this.applyCombatSnapshot(snapshot));
-    this.socket.on('player:joined',(p)=>this.addRemotePlayer(p));
+    this.socket.on('player:joined',(p)=>{if(p.id!==this.selfId)this.addRemotePlayer(p);});
     this.socket.on('player:damaged',(p)=>{this.health=p.health;this.toast('ATINGIDO POR '+p.attacker+' · -'+p.damage);this.emitHUD();});
     this.socket.on('player:respawn',(p={})=>{this.health=p.health||this.upgrades.vida;this.player.position.set(p.position?.x||0,0,p.position?.z||7);this.inVehicle=null;this.toast('RECONSTRUÇÃO PVP · REGRESSO À ARENA');this.emitHUD();});
     this.socket.on('player:health',(p)=>{if(p.id===this.selfId){this.health=p.health;if(p.position)this.player.position.set(p.position.x,0,p.position.z);this.emitHUD();}});
@@ -516,6 +516,7 @@ export class Game {
     for(const p of players)if(p.id!==this.selfId&&p.connected!==false)this.addRemotePlayer(p);
   }
   addRemotePlayer(p){
+    if(p.id===this.selfId)return;
     let mesh=this.remotePlayers.get(p.id);
     if(!mesh){mesh=new THREE.Group();const color=LOADOUTS[p.loadoutIndex||0].color;const body=new THREE.Mesh(new THREE.BoxGeometry(.7,1.25,.42),new THREE.MeshStandardMaterial({color,metalness:.7}));body.position.y=1.05;mesh.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),new THREE.MeshStandardMaterial({color,metalness:.65,roughness:.25,emissive:color,emissiveIntensity:.12}));head.position.y=1.95;mesh.add(head);mesh.userData.playerId=p.id;this.scene.add(mesh);this.remotePlayers.set(p.id,mesh);}
     mesh.userData.targetPosition=new THREE.Vector3(p.position?.x||0,0,p.position?.z||0);mesh.userData.targetRotation=p.rotation||0;mesh.position.copy(mesh.userData.targetPosition);mesh.rotation.y=p.rotation||0;
