@@ -29,6 +29,14 @@ const BUILD_COST = {
 const WEAPON_DAMAGE = [24, 30, 18, 27, 21, 28, 20, 16, 32, 26];
 const WEAPON_COOLDOWN = [600, 750, 450, 675, 525, 700, 500, 400, 800, 650];
 const WEAPON_RANGE = [4, 4, 34, 4.2, 4, 4, 4, 3, 3, 8];
+const RESOURCE_SPOTS = {
+  ferro: [[7,-15],[-18,9],[31,17],[-39,-8],[50,24]],
+  cobre: [[18,-34],[-52,-42],[42,52],[-26,48]],
+  sucata: [[-8,-24],[25,-7],[-34,28],[55,-18],[4,48],[-58,12]],
+  cristal: [[48,-51],[-49,54]],
+};
+const RESOURCE_LOOKUP = new Map(Object.entries(RESOURCE_SPOTS).flatMap(([type, spots]) => spots.map(([x,z]) => ['node-'+type+'-'+x+'-'+z,{type,position:{x,y:0,z},amount:type==='cristal'?1:3}])));
+for(let i=0;i<16;i++){const x=Math.sin(i*12.7)*65,z=Math.cos(i*8.3)*65;RESOURCE_LOOKUP.set('pickup-'+i,{type:'sucata',position:{x,y:0,z},amount:2,pickup:true});}
 
 function cleanPosition(value) {
   if (!value || ![value.x, value.y, value.z].every(Number.isFinite)) return null;
@@ -103,7 +111,7 @@ function joinRoom(socket, room, requestedName) {
   const player = {
     id, sessionToken: randomBytes(24).toString('hex'),
     name: String(requestedName ?? 'PILOTO').trim().slice(0, 18) || 'PILOTO',
-    position: { x: 0, y: 0, z: 7 }, rotation: 0, loadoutIndex,
+    position: { x: 0, y: 0, z: 7 }, rotation: 0, lastMoveAt: Date.now(), loadoutIndex,
     weaponLevel: 1, health: 100, connected: true, socketId: socket.id,
     resources: { ferro: 12, cobre: 5, sucata: 14, cristal: 2 },
     storage: { ferro: 0, cobre: 0, sucata: 0, cristal: 0 },
@@ -159,7 +167,7 @@ io.on('connection', (socket) => {
     const player = room?.players.get(socket.data.playerId);
     if (!player) return;
     const position = cleanPosition(state.position);
-    if (position) player.position = position;
+    if (position) { const now=Date.now(), elapsed=Math.max(.05,Math.min(.5,(now-(player.lastMoveAt||now-100))/1000)); const maxStep=(player.vehicleId?16:12)*elapsed+1.5; if(distance(player.position,position)<=maxStep){player.position=position;player.lastMoveAt=now;} }
     if (Number.isFinite(state.rotation)) player.rotation = Math.max(-Math.PI * 8, Math.min(Math.PI * 8, state.rotation));
     socket.to(room.code).emit('player:moved', publicPlayer(player));
   });
@@ -169,8 +177,9 @@ io.on('connection', (socket) => {
     const pos = cleanPosition(payload.position);
     const type = String(payload.type || '');
     const nodeId = String(payload.nodeId || '').slice(0, 80);
-    if (!room || !player || !pos || !nodeId || !RESOURCE_TYPES.has(type) || distance(player.position, pos) > 5.5 || room.consumedNodes.has(nodeId)) return;
-    const node = room.nodes.get(nodeId) || { type, hp: payload.pickup ? 1 : 3, position: pos, pickup: Boolean(payload.pickup), amount: payload.pickup ? 2 : (type === 'cristal' ? 1 : 3) };
+    const definition=RESOURCE_LOOKUP.get(nodeId);
+    if (!room || !player || !pos || !nodeId || !definition || definition.type!==type || !RESOURCE_TYPES.has(type) || distance(player.position, pos) > 5.5 || distance(definition.position,pos)>.8 || room.consumedNodes.has(nodeId)) return;
+    const node = room.nodes.get(nodeId) || { type, hp: definition.pickup ? 1 : 3, position: definition.position, pickup: Boolean(definition.pickup), amount: definition.amount };
     if (node.type !== type || distance(pos, node.position) > 1.5 || node.hp <= 0) return;
     node.hp--;
     room.nodes.set(nodeId, node);
@@ -246,7 +255,9 @@ io.on('connection', (socket) => {
     const vehicle = room?.vehicles[String(payload.vehicleId || '')];
     const position = cleanPosition(payload.position);
     if (!room || !player || !vehicle || !position || room.vehicleOwners.get(vehicle.id) !== player.id) return;
-    vehicle.position = position;
+    const now=Date.now(),elapsed=Math.max(.05,Math.min(.5,(now-(vehicle.lastUpdateAt||now-100))/1000));
+    if(distance(vehicle.position,position)>(vehicle.kind==='buggy'?16:13)*elapsed+1.5)return;
+    vehicle.position = position;vehicle.lastUpdateAt=now;
     vehicle.rotation = Number.isFinite(payload.rotation) ? payload.rotation : vehicle.rotation;
     broadcastRoom(room, 'world:vehicle:moved', { vehicleId: vehicle.id, position: vehicle.position, rotation: vehicle.rotation, playerId: player.id });
   });
