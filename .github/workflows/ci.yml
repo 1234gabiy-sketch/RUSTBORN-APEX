@@ -23,5 +23,7 @@ jobs:
         run: npm run check
       - name: Production build
         run: npm run build
+      - name: Vehicle physics tests
+        run: npm run test:vehicle
       - name: Multiplayer smoke test
         run: npm run test:multiplayer
