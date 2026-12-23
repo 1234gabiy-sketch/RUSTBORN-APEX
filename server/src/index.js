@@ -57,7 +57,7 @@ function roomSnapshot(room) {
   return {
     code: room.code, difficulty: room.difficulty, pvp: room.pvp,
     hostId: room.hostId, players: [...room.players.values()].filter((p) => p.connected).map(publicPlayer),
-    builds: room.builds, vehicles: room.vehicles, combat: room.combat,
+    builds: room.builds, vehicles: Object.fromEntries(Object.entries(room.vehicles).map(([id, vehicle]) => [id, { ...vehicle, occupied: room.vehicleOwners.has(id) }])), combat: room.combat,
   };
 }
 function sendInventory(player) {
@@ -69,7 +69,7 @@ function broadcastRoom(room, event, payload) { io.to(room.code).emit(event, payl
 function createRoom(code, difficulty, pvp) {
   return {
     code, difficulty, pvp, hostId: null, players: new Map(), sessions: new Map(),
-    builds: [], nodes: new Map(), vehicleOwners: new Map(),
+    builds: [], nodes: new Map(), consumedNodes: new Set(), vehicleOwners: new Map(),
     vehicles: {
       'moto-0': { id: 'moto-0', kind: 'moto', position: { x: -7, y: 0, z: 13 }, rotation: 0 },
       'buggy-1': { id: 'buggy-1', kind: 'buggy', position: { x: 9, y: 0, z: 15 }, rotation: 0 },
@@ -161,12 +161,6 @@ io.on('connection', (socket) => {
     const position = cleanPosition(state.position);
     if (position) player.position = position;
     if (Number.isFinite(state.rotation)) player.rotation = Math.max(-Math.PI * 8, Math.min(Math.PI * 8, state.rotation));
-    if (Number.isFinite(state.weaponLevel)) {
-      player.weaponLevel = Math.max(1, Math.min(20, state.weaponLevel));
-      player.upgrades.arma = player.weaponLevel;
-    }
-    if (Number.isFinite(state.health)) player.health = Math.max(0, Math.min(player.upgrades.vida, state.health));
-    if (Number.isInteger(state.loadoutIndex)) player.loadoutIndex = Math.max(0, Math.min(9, state.loadoutIndex));
     socket.to(room.code).emit('player:moved', publicPlayer(player));
   });
 
@@ -175,7 +169,7 @@ io.on('connection', (socket) => {
     const pos = cleanPosition(payload.position);
     const type = String(payload.type || '');
     const nodeId = String(payload.nodeId || '').slice(0, 80);
-    if (!room || !player || !pos || !nodeId || !RESOURCE_TYPES.has(type) || distance(player.position, pos) > 5.5) return;
+    if (!room || !player || !pos || !nodeId || !RESOURCE_TYPES.has(type) || distance(player.position, pos) > 5.5 || room.consumedNodes.has(nodeId)) return;
     const node = room.nodes.get(nodeId) || { type, hp: payload.pickup ? 1 : 3, position: pos, pickup: Boolean(payload.pickup), amount: payload.pickup ? 2 : (type === 'cristal' ? 1 : 3) };
     if (node.type !== type || distance(pos, node.position) > 1.5 || node.hp <= 0) return;
     node.hp--;
@@ -184,7 +178,7 @@ io.on('connection', (socket) => {
     if (node.hp <= 0) {
       collected = node.amount;
       player.resources[type] = (player.resources[type] || 0) + collected;
-      room.nodes.delete(nodeId);
+      room.nodes.delete(nodeId); room.consumedNodes.add(nodeId);
     }
     socket.emit('world:resource:result', { nodeId, hp: node.hp, collected, resources: player.resources });
     broadcastRoom(room, 'world:node:update', { nodeId, hp: node.hp, removed: node.hp <= 0 });
@@ -349,7 +343,7 @@ io.on('connection', (socket) => {
       broadcastRoom(room, 'world:vehicle:released', { vehicleId: player.vehicleId, playerId: player.id });
       player.vehicleId = null;
     }
-    if (room.hostId === player.id) room.hostId = [...room.players.values()].find((p) => p.connected)?.id || null;
+    if (room.hostId === player.id) { room.hostId = [...room.players.values()].find((p) => p.connected)?.id || null; broadcastRoom(room, 'room:host', { hostId: room.hostId }); }
     broadcastRoom(room, 'player:left', { id: player.id });
     broadcastRoom(room, 'players:list', [...room.players.values()].filter((p) => p.connected).map(publicPlayer));
     setTimeout(() => {
