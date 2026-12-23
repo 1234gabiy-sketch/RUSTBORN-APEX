@@ -173,15 +173,22 @@ export class DamageEffects {
     }
   }
 
-  dispose() {
+  reset() {
     for (const particle of this.particles) {
       this.scene.remove(particle);
       particle.geometry.dispose();
       particle.material.dispose();
     }
     this.particles.length = 0;
-    for (const limb of this.detachedParts) this.scene.remove(limb);
+    for (const limb of this.detachedParts) {
+      this.scene.remove(limb);
+      limb.traverse((node) => { if (node.isMesh) node.geometry.dispose(); });
+    }
     this.detachedParts.length = 0;
+  }
+
+  dispose() {
+    this.reset();
     Object.values(this.materials).forEach((material) => material.dispose());
   }
 }
