@@ -436,6 +436,7 @@ export class Game {
       else if(savedToken&&this.requestedRoomCode)this.socket.emit('room:resume',{code:this.requestedRoomCode,sessionToken:savedToken},(r)=>{if(!r?.ok){sessionStorage.removeItem('ra-session-'+this.requestedRoomCode);this.networkSessionToken=null;joinOrCreate();}});
       else joinOrCreate();
     });
+    this.socket.on('room:host',({hostId})=>{this.hostId=hostId;this.isRoomHost=this.hostId===this.selfId;this.toast(this.isRoomHost?'ASSUMISTE O CONTROLO DO MUNDO':'ANFITRIÃO DA SALA ATUALIZADO');});
     this.socket.on('room:joined',(room)=>{
       this.selfId=room.selfId;this.roomCode=room.code;this.hostId=room.hostId;this.isRoomHost=this.hostId===this.selfId;this.pvp=Boolean(room.pvp);this.difficulty=room.difficulty||this.difficulty;
       this.networkSessionToken=room.sessionToken||this.networkSessionToken;if(this.networkSessionToken)sessionStorage.setItem('ra-session-'+room.code,this.networkSessionToken);
