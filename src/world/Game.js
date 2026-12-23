@@ -194,8 +194,12 @@ export class Game {
     const pos=this.player.position.clone().addScaledVector(dir,3.2);pos.x=Math.round(pos.x/2)*2;pos.z=Math.round(pos.z/2)*2;
     const specs={wall:[2,2.4,.28],floor:[2,.18,2],door:[2,2.4,.28],window:[2,2.4,.28]};
     const [sx,sy,sz]=specs[this.buildType];const material=new THREE.MeshStandardMaterial({color:this.buildType==='window'?0x79c6c1:0x8b6148,metalness:.35,roughness:.75,transparent:this.buildType==='window',opacity:this.buildType==='window'?.55:1});
-    const piece=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);piece.position.set(pos.x, this.buildType==='floor'?.1:sy/2,pos.z);piece.rotation.y=this.yaw;piece.castShadow=true;piece.receiveShadow=true;piece.userData={kind:'built',type:this.buildType};this.scene.add(piece);
-    if(this.buildType==='door'){const opening=new THREE.Mesh(new THREE.BoxGeometry(.8,2,.34),new THREE.MeshStandardMaterial({color:0x1b2527}));opening.position.set(pos.x,pos.y+1,pos.z);opening.rotation.y=this.yaw;this.scene.add(opening);}
+    const addPiece=(geo,x,y,z)=>{const piece=new THREE.Mesh(geo,material);piece.position.set(x,y,z);piece.rotation.y=this.yaw;piece.castShadow=true;piece.receiveShadow=true;piece.userData={kind:'built',type:this.buildType};this.scene.add(piece);};
+    if(this.buildType==='door'){
+      addPiece(new THREE.BoxGeometry(.55,sy,sz),pos.x-.72,sy/2,pos.z);
+      addPiece(new THREE.BoxGeometry(.55,sy,sz),pos.x+.72,sy/2,pos.z);
+      addPiece(new THREE.BoxGeometry(.85,.35,sz),pos.x,sy-.175,pos.z);
+    }else addPiece(new THREE.BoxGeometry(sx,sy,sz),pos.x,this.buildType==='floor'?.1:sy/2,pos.z);
     this.pay(cost);this.toast(this.buildType.toUpperCase()+' CONSTRUÍDO');this.emitHUD();
   }
 
