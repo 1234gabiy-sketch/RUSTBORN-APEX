@@ -192,7 +192,7 @@ export class Game {
   }
   hitTarget(target) {
     if(!target?.parent)return;
-    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONECÇÃO');
+    if(this.mode==='multi'&&!this.socket?.connected)return this.toast('SERVIDOR OFFLINE · A AGUARDAR RECONEXÃO');
     if(this.mode==='multi'&&this.socket?.connected){this.socket.emit('combat:world:hit',{targetId:target.userData.netId,weapon:this.loadoutIndex});this.toast('ATAQUE · '+LOADOUTS[this.loadoutIndex].name);return;}
     this.damageTarget(target,LOADOUTS[this.loadoutIndex].damage*this.upgrades.arma);
   }
@@ -420,8 +420,23 @@ export class Game {
     occupy();
   }
 
+  resetSessionWorld(){
+    for(const node of this.nodes){if(node.parent)this.scene.remove(node);}
+    this.nodes=[];
+    for(const object of [...this.scene.children])if(object.userData?.buildId)this.scene.remove(object);
+    this.builtIds=new Set();
+    this.resources={ferro:12,cobre:5,sucata:14,cristal:2};this.storage={ferro:0,cobre:0,sucata:0,cristal:0};
+    this.upgrades={vida:100,blindagem:0,velocidade:1,energia:100,arma:1};this.health=100;
+    for(const vehicle of this.vehicles){vehicle.position.copy(vehicle.userData.origin);vehicle.rotation.set(0,0,0);vehicle.userData.occupied=false;delete vehicle.userData.targetPosition;}
+    this.inVehicle=null;
+    for(const enemy of this.enemies)if(enemy.parent)this.scene.remove(enemy);
+    this.enemies=[];if(this.boss?.parent)this.scene.remove(this.boss);this.boss=null;
+    this.nextEnemyId=0;this.kills=0;this.bossIndex=0;this.wave=1;this.endless=false;this.combatClock=0;this.nextEndlessSpawn=0;
+    this.buildMode=false;this.buildType='wall';this.buildResources();
+  }
   bindResize(){addEventListener('resize',()=>{this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);});}
   start(options={}) {
+    this.resetSessionWorld();
     this.mode=options.mode||'solo';this.running=true;this.player.position.set(0,0,7);this.yaw=0;this.pitch=0;
     this.difficulty=options.difficulty||'normal';this.pvp=Boolean(options.pvp);this.health=this.upgrades.vida;this.kills=0;this.bossIndex=0;this.endless=false;this.wave=1;this.nextEndlessSpawn=0;this.setLoadout(0,false);for(const enemy of this.enemies)this.scene.remove(enemy);this.enemies=[];if(this.boss){this.scene.remove(this.boss);this.boss=null;}for(let i=0;i<8;i++)this.spawnEnemy(i);
     if(this.mode==='multi')this.connect(options);else{this.disconnect();this.onStatus?.('MODO SOLO · SETOR ZERO');}
