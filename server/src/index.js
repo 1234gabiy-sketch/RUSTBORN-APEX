@@ -13,38 +13,119 @@ const allowedOrigin = process.env.CLIENT_ORIGIN?.split(',').map((v) => v.trim())
 const io = new Server(httpServer, {
   cors: { origin: allowedOrigin, methods: ['GET', 'POST'] },
   transports: ['websocket', 'polling'],
+  pingInterval: 10000,
+  pingTimeout: 20000,
 });
 
 const rooms = new Map();
 const makeCode = () => randomBytes(3).toString('hex').toUpperCase();
+const RESOURCE_TYPES = new Set(['ferro', 'cobre', 'sucata', 'cristal']);
+const BUILD_COST = {
+  wall: { ferro: 4, sucata: 2 },
+  floor: { ferro: 2, sucata: 2 },
+  door: { ferro: 3, sucata: 3 },
+  window: { ferro: 2, cristal: 1 },
+};
+const WEAPON_DAMAGE = [24, 30, 18, 27, 21, 28, 20, 16, 32, 26];
+const WEAPON_COOLDOWN = [600, 750, 450, 675, 525, 700, 500, 400, 800, 650];
+const WEAPON_RANGE = [4, 4, 34, 4.2, 4, 4, 4, 3, 3, 8];
 
-function publicRoom(room) {
+function cleanPosition(value) {
+  if (!value || ![value.x, value.y, value.z].every(Number.isFinite)) return null;
+  if (Math.abs(value.x) > 125 || Math.abs(value.z) > 125 || Math.abs(value.y) > 30) return null;
+  return { x: value.x, y: value.y, z: value.z };
+}
+function distance(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
+function publicPlayer(player) {
   return {
-    code: room.code,
-    difficulty: room.difficulty,
-    pvp: room.pvp,
-    players: [...room.players.values()].map(({ id, name, position, rotation, loadoutIndex, health }) => ({ id, name, position, rotation, loadoutIndex, health })),
-    count: room.players.size,
-    maxPlayers: 10,
+    id: player.id, name: player.name, position: player.position, rotation: player.rotation,
+    loadoutIndex: player.loadoutIndex, health: player.health, connected: player.connected,
+    vehicleId: player.vehicleId || null,
   };
 }
-
+function publicRoom(room) {
+  const players = [...room.players.values()].filter((p) => p.connected);
+  return {
+    code: room.code, difficulty: room.difficulty, pvp: room.pvp,
+    players: players.map(publicPlayer), count: players.length, maxPlayers: 10,
+  };
+}
 function roomList() {
-  return [...rooms.values()].filter((r) => r.players.size < 10).map(publicRoom);
+  return [...rooms.values()].filter((r) => [...r.players.values()].filter((p) => p.connected).length < 10).map(publicRoom);
+}
+function roomSnapshot(room) {
+  return {
+    code: room.code, difficulty: room.difficulty, pvp: room.pvp,
+    hostId: room.hostId, players: [...room.players.values()].filter((p) => p.connected).map(publicPlayer),
+    builds: room.builds, vehicles: room.vehicles, combat: room.combat,
+  };
+}
+function sendInventory(player) {
+  if (player.socketId) io.to(player.socketId).emit('world:inventory', {
+    resources: player.resources, storage: player.storage, upgrades: player.upgrades,
+  });
+}
+function broadcastRoom(room, event, payload) { io.to(room.code).emit(event, payload); }
+function createRoom(code, difficulty, pvp) {
+  return {
+    code, difficulty, pvp, hostId: null, players: new Map(), sessions: new Map(),
+    builds: [], nodes: new Map(), vehicleOwners: new Map(),
+    vehicles: {
+      'moto-0': { id: 'moto-0', kind: 'moto', position: { x: -7, y: 0, z: 13 }, rotation: 0 },
+      'buggy-1': { id: 'buggy-1', kind: 'buggy', position: { x: 9, y: 0, z: 15 }, rotation: 0 },
+    },
+    combat: { enemies: [], boss: null, bossIndex: 0, kills: 0, wave: 1, endless: false, updatedAt: 0 },
+  };
+}
+function attachPlayer(socket, room, player) {
+  player.connected = true;
+  player.socketId = socket.id;
+  player.disconnectedAt = null;
+  room.players.set(player.id, player);
+  socket.data.roomCode = room.code;
+  socket.data.playerId = player.id;
+  socket.join(room.code);
+  if (!room.hostId) room.hostId = player.id;
+  socket.emit('room:joined', { ...roomSnapshot(room), selfId: player.id, sessionToken: player.sessionToken });
+  socket.emit('world:sync', roomSnapshot(room));
+  broadcastRoom(room, 'player:joined', publicPlayer(player));
+  broadcastRoom(room, 'players:list', [...room.players.values()].filter((p) => p.connected).map(publicPlayer));
+}
+
+function joinRoom(socket, room, requestedName) {
+  const connectedCount = [...room.players.values()].filter((p) => p.connected).length;
+  if (connectedCount >= 10) return null;
+  const used = new Set([...room.players.values()].filter((p) => p.connected).map((p) => p.loadoutIndex));
+  let loadoutIndex = 0;
+  while (used.has(loadoutIndex) && loadoutIndex < 10) loadoutIndex++;
+  const id = randomBytes(12).toString('hex');
+  const player = {
+    id, sessionToken: randomBytes(24).toString('hex'),
+    name: String(requestedName ?? 'PILOTO').trim().slice(0, 18) || 'PILOTO',
+    position: { x: 0, y: 0, z: 7 }, rotation: 0, loadoutIndex,
+    weaponLevel: 1, health: 100, connected: true, socketId: socket.id,
+    resources: { ferro: 12, cobre: 5, sucata: 14, cristal: 2 },
+    storage: { ferro: 0, cobre: 0, sucata: 0, cristal: 0 },
+    upgrades: { vida: 100, blindagem: 0, velocidade: 1, energia: 100, arma: 1 },
+    lastAttackAt: 0, lastWorldAttackAt: 0,
+  };
+  room.sessions.set(player.sessionToken, player.id);
+  attachPlayer(socket, room, player);
+  return player;
 }
 
 io.on('connection', (socket) => {
   socket.emit('rooms:list', roomList());
-
   socket.on('rooms:list:request', () => socket.emit('rooms:list', roomList()));
 
   socket.on('room:create', (payload = {}, reply = () => {}) => {
     const difficulty = ['facil', 'normal', 'dificil', 'apocalipse'].includes(payload.difficulty) ? payload.difficulty : 'normal';
     let code = makeCode();
     while (rooms.has(code)) code = makeCode();
-    const room = { code, difficulty, pvp: Boolean(payload.pvp), players: new Map() };
+    const room = createRoom(code, difficulty, Boolean(payload.pvp));
     rooms.set(code, room);
-    joinRoom(socket, room, payload.name);
+    const player = joinRoom(socket, room, payload.name);
+    if (!player) return reply({ ok: false, error: 'Não foi possível criar a sala.' });
     reply({ ok: true, room: publicRoom(room) });
     io.emit('rooms:list', roomList());
   });
@@ -53,70 +134,200 @@ io.on('connection', (socket) => {
     const code = String(payload.code ?? '').trim().toUpperCase();
     const room = rooms.get(code);
     if (!room) return reply({ ok: false, error: 'Sala não encontrada.' });
-    if (room.players.size >= 10) return reply({ ok: false, error: 'Sala cheia (10 jogadores).' });
-    joinRoom(socket, room, payload.name);
+    const player = joinRoom(socket, room, payload.name);
+    if (!player) return reply({ ok: false, error: 'Sala cheia (10 jogadores).' });
     reply({ ok: true, room: publicRoom(room) });
     io.emit('rooms:list', roomList());
   });
 
-  socket.on('combat:attack', (payload = {}) => {
-    const room = rooms.get(socket.data.roomCode);
-    const attacker = room?.players.get(socket.id);
-    const target = room?.players.get(String(payload.targetId || ''));
-    if (!room?.pvp || !attacker || !target || target.id === attacker.id) return;
-    const weapon = Math.max(0, Math.min(9, Number(payload.weapon) || 0));
-    const damage = [24,30,18,27,21,28,20,16,32,26][weapon] * Math.max(1, Math.min(20, attacker.weaponLevel || 1));
-    const cooldown = [600,750,450,675,525,700,500,400,800,650][weapon];
-    const now = Date.now();
-    if (now - (attacker.lastAttackAt || 0) < cooldown) return;
-    attacker.lastAttackAt = now;
-    const dx = attacker.position.x - target.position.x, dz = attacker.position.z - target.position.z;
-    const distance = Math.hypot(dx,dz), range = weapon === 2 ? 34 : weapon === 9 ? 8 : weapon === 3 ? 4.2 : 4;
-    if (distance > range) return;
-    target.health = Math.max(0, (target.health ?? 100) - damage);
-    io.to(target.id).emit('player:damaged', { health: target.health, damage, attacker: attacker.name });
-    io.to(room.code).emit('player:health', { id: target.id, health: target.health });
-    if (target.health <= 0) {
-      target.health = 100;
-      target.position = { x: 0, y: 1.7, z: 7 };
-      io.to(target.id).emit('player:respawn');
+  socket.on('room:resume', (payload = {}, reply = () => {}) => {
+    const code = String(payload.code || '').toUpperCase();
+    const room = rooms.get(code);
+    const id = room?.sessions.get(String(payload.sessionToken || ''));
+    const player = id ? room.players.get(id) : null;
+    if (!room || !player || player.connected || Date.now() - (player.disconnectedAt || 0) > 45000) {
+      return reply?.({ ok: false, error: 'A sessão já não pode ser recuperada.' });
     }
+    attachPlayer(socket, room, player);
+    reply?.({ ok: true, room: publicRoom(room) });
+    io.emit('rooms:list', roomList());
   });
 
   socket.on('player:update', (state = {}) => {
     const room = rooms.get(socket.data.roomCode);
-    const player = room?.players.get(socket.id);
+    const player = room?.players.get(socket.data.playerId);
     if (!player) return;
-    if (state.position && [state.position.x, state.position.y, state.position.z].every(Number.isFinite)) {
-      player.position = { x: state.position.x, y: state.position.y, z: state.position.z };
+    const position = cleanPosition(state.position);
+    if (position) player.position = position;
+    if (Number.isFinite(state.rotation)) player.rotation = Math.max(-Math.PI * 8, Math.min(Math.PI * 8, state.rotation));
+    if (Number.isFinite(state.weaponLevel)) {
+      player.weaponLevel = Math.max(1, Math.min(20, state.weaponLevel));
+      player.upgrades.arma = player.weaponLevel;
     }
-    if (Number.isFinite(state.rotation)) player.rotation = state.rotation;
-    if (Number.isFinite(state.weaponLevel)) player.weaponLevel = Math.max(1, Math.min(20, state.weaponLevel));
-    socket.to(room.code).emit('player:moved', { id: socket.id, position: player.position, rotation: player.rotation });
+    if (Number.isFinite(state.health)) player.health = Math.max(0, Math.min(player.upgrades.vida, state.health));
+    if (Number.isInteger(state.loadoutIndex)) player.loadoutIndex = Math.max(0, Math.min(9, state.loadoutIndex));
+    socket.to(room.code).emit('player:moved', publicPlayer(player));
+  });
+
+  socket.on('world:resource:mine', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
+    const pos = cleanPosition(payload.position);
+    const type = String(payload.type || '');
+    const nodeId = String(payload.nodeId || '').slice(0, 80);
+    if (!room || !player || !pos || !nodeId || !RESOURCE_TYPES.has(type) || distance(player.position, pos) > 5.5) return;
+    const node = room.nodes.get(nodeId) || { type, hp: payload.pickup ? 1 : 3, position: pos, pickup: Boolean(payload.pickup), amount: payload.pickup ? 2 : (type === 'cristal' ? 1 : 3) };
+    if (node.type !== type || distance(pos, node.position) > 1.5 || node.hp <= 0) return;
+    node.hp--;
+    room.nodes.set(nodeId, node);
+    let collected = 0;
+    if (node.hp <= 0) {
+      collected = node.amount;
+      player.resources[type] = (player.resources[type] || 0) + collected;
+      room.nodes.delete(nodeId);
+    }
+    socket.emit('world:resource:result', { nodeId, hp: node.hp, collected, resources: player.resources });
+    broadcastRoom(room, 'world:node:update', { nodeId, hp: node.hp, removed: node.hp <= 0 });
+  });
+
+  socket.on('world:build', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
+    const type = String(payload.type || ''), cost = BUILD_COST[type], position = cleanPosition(payload.position);
+    if (!room || !player || !cost || !position || distance(player.position, position) > 5.5) return;
+    if (!Object.entries(cost).every(([key, amount]) => (player.resources[key] || 0) >= amount)) {
+      socket.emit('world:action:error', { message: 'RECURSOS INSUFICIENTES' }); return;
+    }
+    for (const [key, amount] of Object.entries(cost)) player.resources[key] -= amount;
+    const build = {
+      id: randomBytes(10).toString('hex'), type, position,
+      rotation: Number.isFinite(payload.rotation) ? payload.rotation : 0,
+      ownerId: player.id,
+    };
+    room.builds.push(build);
+    socket.emit('world:inventory', { resources: player.resources, storage: player.storage, upgrades: player.upgrades });
+    broadcastRoom(room, 'world:built', build);
+  });
+
+  socket.on('world:vehicle:enter', (payload = {}, reply = () => {}) => {
+    const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
+    const vehicle = room?.vehicles[String(payload.vehicleId || '')];
+    if (!room || !player || !vehicle || distance(player.position, vehicle.position) > 5 || room.vehicleOwners.has(vehicle.id)) {
+      return reply({ ok: false, error: 'Veículo indisponível ou demasiado longe.' });
+    }
+    room.vehicleOwners.set(vehicle.id, player.id);
+    player.vehicleId = vehicle.id;
+    broadcastRoom(room, 'world:vehicle:occupied', { vehicleId: vehicle.id, playerId: player.id });
+    reply({ ok: true });
+  });
+
+  socket.on('world:vehicle:exit', () => {
+    const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
+    if (!room || !player?.vehicleId) return;
+    const vehicleId = player.vehicleId;
+    room.vehicleOwners.delete(vehicleId);
+    player.vehicleId = null;
+    broadcastRoom(room, 'world:vehicle:released', { vehicleId, playerId: player.id });
+  });
+
+  socket.on('world:vehicle:update', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
+    const vehicle = room?.vehicles[String(payload.vehicleId || '')];
+    const position = cleanPosition(payload.position);
+    if (!room || !player || !vehicle || !position || room.vehicleOwners.get(vehicle.id) !== player.id) return;
+    vehicle.position = position;
+    vehicle.rotation = Number.isFinite(payload.rotation) ? payload.rotation : vehicle.rotation;
+    broadcastRoom(room, 'world:vehicle:moved', { vehicleId: vehicle.id, position: vehicle.position, rotation: vehicle.rotation, playerId: player.id });
+  });
+
+  socket.on('combat:attack', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    const attacker = room?.players.get(socket.data.playerId);
+    const target = room?.players.get(String(payload.targetId || ''));
+    if (!room?.pvp || !attacker || !target || target.id === attacker.id || !target.connected) return;
+    const weapon = Math.max(0, Math.min(9, Number(payload.weapon) || 0));
+    const now = Date.now();
+    if (now - attacker.lastAttackAt < WEAPON_COOLDOWN[weapon]) return;
+    attacker.lastAttackAt = now;
+    if (distance(attacker.position, target.position) > WEAPON_RANGE[weapon]) return;
+    const damage = WEAPON_DAMAGE[weapon] * attacker.weaponLevel;
+    target.health = Math.max(0, target.health - damage);
+    if (target.socketId) io.to(target.socketId).emit('player:damaged', { health: target.health, damage, attacker: attacker.name });
+    broadcastRoom(room, 'player:health', { id: target.id, health: target.health });
+    if (target.health <= 0) {
+      target.health = target.upgrades.vida;
+      target.position = { x: 0, y: 0, z: 7 };
+      if (target.socketId) io.to(target.socketId).emit('player:respawn', { health: target.health, position: target.position });
+    }
+  });
+
+  socket.on('combat:world:snapshot', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    const player = room?.players.get(socket.data.playerId);
+    if (!room || !player || room.hostId !== player.id || !Array.isArray(payload.enemies)) return;
+    room.combat = {
+      enemies: payload.enemies.slice(0, 40).map((e) => ({
+        id: String(e.id).slice(0, 80), position: cleanPosition(e.position),
+        hp: Math.max(0, Math.min(100000, Number(e.hp) || 0)),
+        maxHp: Math.max(1, Math.min(100000, Number(e.maxHp) || 1)),
+        heavy: Boolean(e.heavy), speed: Math.max(0, Math.min(20, Number(e.speed) || 0)),
+      })).filter((e) => e.position),
+      boss: payload.boss && cleanPosition(payload.boss.position) ? {
+        id: String(payload.boss.id).slice(0, 80), name: String(payload.boss.name).slice(0, 40),
+        index: Math.max(0, Math.min(4, Number(payload.boss.index) || 0)),
+        position: cleanPosition(payload.boss.position),
+        hp: Math.max(0, Number(payload.boss.hp) || 0), maxHp: Math.max(1, Number(payload.boss.maxHp) || 1),
+      } : null,
+      bossIndex: Math.max(0, Math.min(5, Number(payload.bossIndex) || 0)),
+      kills: Math.max(0, Number(payload.kills) || 0),
+      wave: Math.max(1, Number(payload.wave) || 1),
+      endless: Boolean(payload.endless), updatedAt: Date.now(),
+    };
+    broadcastRoom(room, 'combat:world:snapshot', room.combat);
+  });
+
+  socket.on('combat:world:hit', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
+    if (!room || !player || !payload.targetId) return;
+    const now = Date.now(), weapon = Math.max(0, Math.min(9, Number(payload.weapon) || 0));
+    if (now - player.lastWorldAttackAt < WEAPON_COOLDOWN[weapon]) return;
+    const target = room.combat.enemies.find((e) => e.id === payload.targetId)
+      || (room.combat.boss?.id === payload.targetId ? room.combat.boss : null);
+    if (!target || distance(player.position, target.position) > WEAPON_RANGE[weapon] + 1.5) return;
+    player.lastWorldAttackAt = now;
+    target.hp = Math.max(0, target.hp - WEAPON_DAMAGE[weapon] * player.weaponLevel);
+    if (target.hp <= 0) {
+      if (target === room.combat.boss) room.combat.boss = null;
+      else room.combat.enemies = room.combat.enemies.filter((e) => e.id !== target.id);
+      room.combat.kills++;
+    }
+    broadcastRoom(room, 'combat:world:snapshot', room.combat);
   });
 
   socket.on('disconnect', () => {
-    const code = socket.data.roomCode;
-    const room = rooms.get(code);
-    if (!room) return;
-    room.players.delete(socket.id);
-    socket.to(code).emit('player:left', { id: socket.id });
-    if (room.players.size === 0) rooms.delete(code);
+    const code = socket.data.roomCode, room = rooms.get(code);
+    const player = room?.players.get(socket.data.playerId);
+    if (!room || !player) return;
+    player.connected = false;
+    player.socketId = null;
+    if (player.vehicleId) {
+      room.vehicleOwners.delete(player.vehicleId);
+      broadcastRoom(room, 'world:vehicle:released', { vehicleId: player.vehicleId, playerId: player.id });
+      player.vehicleId = null;
+    }
+    if (room.hostId === player.id) room.hostId = [...room.players.values()].find((p) => p.connected)?.id || null;
+    broadcastRoom(room, 'player:left', { id: player.id });
+    broadcastRoom(room, 'players:list', [...room.players.values()].filter((p) => p.connected).map(publicPlayer));
+    setTimeout(() => {
+      if (!player.connected && Date.now() - player.disconnectedAt >= 45000) {
+        room.players.delete(player.id);
+        room.sessions.delete(player.sessionToken);
+        if (!room.players.size) rooms.delete(room.code);
+        io.emit('rooms:list', roomList());
+      }
+    }, 45000);
+    player.disconnectedAt = Date.now();
     io.emit('rooms:list', roomList());
   });
 });
-
-function joinRoom(socket, room, requestedName) {
-  const name = String(requestedName ?? 'PILOTO').trim().slice(0, 18) || 'PILOTO';
-  const used = new Set([...room.players.values()].map((p) => p.loadoutIndex));
-  let loadoutIndex = 0; while (used.has(loadoutIndex) && loadoutIndex < 10) loadoutIndex++;
-  const player = { id: socket.id, name, position: { x: 0, y: 1.7, z: 7 }, rotation: 0, loadoutIndex, weaponLevel: 1, health: 100, lastAttackAt: 0 };
-  room.players.set(socket.id, player);
-  socket.data.roomCode = room.code;
-  socket.join(room.code);
-  socket.emit('room:joined', { ...publicRoom(room), selfId: socket.id });
-  socket.to(room.code).emit('player:joined', player);
-}
 
 const port = Number(process.env.PORT) || 3001;
 httpServer.listen(port, '0.0.0.0', () => {
