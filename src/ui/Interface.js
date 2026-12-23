@@ -41,7 +41,7 @@ export class Interface {
           <label>Volume geral <output id="volume-value">${this.settings.volume}%</output><input id="volume" type="range" min="0" max="100" value="${this.settings.volume}" /></label>
           <label>Sensibilidade do rato/toque <output id="sensitivity-value">${this.settings.sensitivity}</output><input id="sensitivity" type="range" min="0.2" max="3" step="0.1" value="${this.settings.sensitivity}" /></label>
           <label>Qualidade gráfica<select id="quality"><option value="baixo">Baixo</option><option value="medio">Médio</option><option value="alto">Alto</option></select></label>
-          <div class="controls-info"><b>PC</b> WASD mover · Espaço saltar · Rato olhar · V alternar câmara · ESC libertar rato<br/><b>MOBILE</b> Joystick esquerdo mover · Arrastar lado direito olhar · VISTA alternar câmara · JUMP saltar</div>
+          <div class="controls-info"><b>PC</b> WASD mover · Espaço saltar · Rato olhar/atacar · Q trocar arma · R atacar · V câmara · ESC libertar rato<br/><b>MOBILE</b> Joystick mover · Arrastar lado direito olhar · ATACAR · PRÓXIMA ARMA · JUMP</div>
           <button class="primary" data-action="save-settings">GUARDAR CONFIGURAÇÕES</button>
         </div>
       </section>
@@ -120,7 +120,7 @@ export class Interface {
   }
   setGameState(state = {}) {
     if (state.resources) for (const [key, value] of Object.entries(state.resources)) { const el = this.root.querySelector('#res-' + key); if (el) el.textContent = value; }
-    if (state.upgrades) { const u = state.upgrades; this.root.querySelector('#upgrade-line').textContent = 'VIDA MÁX. ' + u.vida + ' · BLINDAGEM ' + Math.round(u.blindagem) + ' · VELOCIDADE ' + u.velocidade.toFixed(2); }
+    if (state.upgrades) { const u = state.upgrades; this.root.querySelector('#upgrade-line').textContent = 'VIDA MÁX. ' + u.vida + ' · BLINDAGEM ' + Math.round(u.blindagem) + ' · VELOCIDADE ' + u.velocidade.toFixed(2) + ' · ARSENAL NÍVEL ' + u.arma; }
     const health=this.root.querySelector('#health-value');if(health&&state.health!==undefined)health.textContent=Math.ceil(state.health)+'%';
     const weapon=this.root.querySelector('#weapon-value');if(weapon&&state.weapon)weapon.textContent=state.weapon;
     const weaponLine=this.root.querySelector('#weapon-line');if(weaponLine&&state.weapon)weaponLine.textContent=state.weapon+' · '+state.weaponStyle+' · Q TROCAR · R ATACAR';
