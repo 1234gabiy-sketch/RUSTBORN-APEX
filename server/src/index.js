@@ -82,7 +82,7 @@ function createRoom(code, difficulty, pvp) {
       'moto-0': { id: 'moto-0', kind: 'moto', position: { x: -7, y: 0, z: 13 }, rotation: 0 },
       'buggy-1': { id: 'buggy-1', kind: 'buggy', position: { x: 9, y: 0, z: 15 }, rotation: 0 },
     },
-    combat: { enemies: [], boss: null, bossIndex: 0, kills: 0, wave: 1, endless: false, updatedAt: 0 },
+    combat: { enemies: [], boss: null, bossIndex: 0, kills: 0, wave: 1, endless: false, updatedAt: 0, deadIds: new Set() },
   };
 }
 function attachPlayer(socket, room, player) {
@@ -302,23 +302,26 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode);
     const player = room?.players.get(socket.data.playerId);
     if (!room || !player || room.hostId !== player.id || !Array.isArray(payload.enemies)) return;
+    const deadIds = room.combat.deadIds || new Set();
+    const incomingBoss = payload.boss && !deadIds.has(String(payload.boss.id)) && cleanPosition(payload.boss.position) ? {
+      id: String(payload.boss.id).slice(0, 80), name: String(payload.boss.name).slice(0, 40),
+      index: Math.max(0, Math.min(4, Number(payload.boss.index) || 0)),
+      position: cleanPosition(payload.boss.position),
+      hp: Math.max(0, Number(payload.boss.hp) || 0), maxHp: Math.max(1, Number(payload.boss.maxHp) || 1),
+    } : null;
     room.combat = {
+      deadIds,
       enemies: payload.enemies.slice(0, 40).map((e) => ({
         id: String(e.id).slice(0, 80), position: cleanPosition(e.position),
         hp: Math.max(0, Math.min(100000, Number(e.hp) || 0)),
         maxHp: Math.max(1, Math.min(100000, Number(e.maxHp) || 1)),
         heavy: Boolean(e.heavy), speed: Math.max(0, Math.min(20, Number(e.speed) || 0)),
-      })).filter((e) => e.position),
-      boss: payload.boss && cleanPosition(payload.boss.position) ? {
-        id: String(payload.boss.id).slice(0, 80), name: String(payload.boss.name).slice(0, 40),
-        index: Math.max(0, Math.min(4, Number(payload.boss.index) || 0)),
-        position: cleanPosition(payload.boss.position),
-        hp: Math.max(0, Number(payload.boss.hp) || 0), maxHp: Math.max(1, Number(payload.boss.maxHp) || 1),
-      } : null,
-      bossIndex: Math.max(0, Math.min(5, Number(payload.bossIndex) || 0)),
-      kills: Math.max(0, Number(payload.kills) || 0),
-      wave: Math.max(1, Number(payload.wave) || 1),
-      endless: Boolean(payload.endless), updatedAt: Date.now(),
+      })).filter((e) => e.position && !deadIds.has(e.id)),
+      boss: incomingBoss,
+      bossIndex: Math.max(room.combat.bossIndex || 0, Math.max(0, Math.min(5, Number(payload.bossIndex) || 0))),
+      kills: Math.max(room.combat.kills || 0, Math.max(0, Number(payload.kills) || 0)),
+      wave: Math.max(room.combat.wave || 1, Math.max(1, Number(payload.wave) || 1)),
+      endless: Boolean(room.combat.endless || payload.endless), updatedAt: Date.now(),
     };
     broadcastRoom(room, 'combat:world:snapshot', room.combat);
   });
@@ -335,6 +338,7 @@ io.on('connection', (socket) => {
     player.lastWorldAttackAt = now;
     target.hp = Math.max(0, target.hp - WEAPON_DAMAGE[weapon] * player.weaponLevel);
     if (target.hp <= 0) {
+      room.combat.deadIds ||= new Set(); room.combat.deadIds.add(target.id);
       if (target === room.combat.boss) {
         room.combat.bossIndex = Math.min(5, target.index + 1);
         room.combat.boss = null;
