@@ -288,6 +288,7 @@ io.on('connection', (socket) => {
     attacker.lastAttackAt = now;
     if (distance(attacker.position, target.position) > WEAPON_RANGE[weapon]) return;
     const damage = WEAPON_DAMAGE[weapon] * attacker.weaponLevel;
+    broadcastRoom(room, 'player:impact', { targetId: target.id, weapon });
     target.health = Math.max(0, target.health - damage);
     if (target.socketId) io.to(target.socketId).emit('player:damaged', { health: target.health, damage, attacker: attacker.name });
     broadcastRoom(room, 'player:health', { id: target.id, health: target.health });
@@ -350,6 +351,7 @@ io.on('connection', (socket) => {
       || (room.combat.boss?.id === payload.targetId ? room.combat.boss : null);
     if (!target || distance(player.position, target.position) > WEAPON_RANGE[weapon] + 1.5) return;
     player.lastWorldAttackAt = now;
+    broadcastRoom(room, 'combat:world:impact', { targetId: target.id, weapon });
     target.hp = Math.max(0, target.hp - WEAPON_DAMAGE[weapon] * player.weaponLevel);
     if (target.hp <= 0) {
       room.combat.deadIds ||= new Set(); room.combat.deadIds.add(target.id);
