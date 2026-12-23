@@ -3,16 +3,43 @@
 Protótipo 3D FPS/sandbox pós-apocalíptico com Three.js, Vite, Node.js, Express e Socket.IO.
 
 ## Requisitos
-- Node.js 20.19+
+- Node.js 20.19+ (Node 22 recomendado)
 - npm
 
-## Instalação e execução
+## Desenvolvimento local
 ```bash
 npm install
+cp .env.example .env
 npm run dev
 ```
 
-O Vite apresenta o endereço do cliente (por omissão `http://localhost:5173`). O servidor Socket.IO arranca em `http://localhost:3001`.
+O cliente Vite fica disponível em `http://localhost:5173` e o servidor HTTP/Socket.IO em `http://localhost:3001`. No Windows, cria o ficheiro `.env` manualmente a partir de `.env.example`.
+
+## Build e verificação
+```bash
+npm run check
+npm run build
+npm start
+```
+
+O comando `npm start` serve o build de `dist/` e o Socket.IO no mesmo processo/porta. Depois do build, abre `http://localhost:3001`. Para testar apenas o build do Vite localmente, usa `npm run preview`.
+
+## Deploy no Render
+O repositório inclui `render.yaml` para criar um único Web Service.
+
+1. No Render, escolhe **New → Blueprint** e liga o repositório `1234gabiy-sketch/RUSTBORN-APEX`.
+2. O Render lê `render.yaml`, instala as dependências e executa `npm run build`.
+3. O comando de arranque é `npm start`; o Express serve o cliente e o Socket.IO pela mesma origem.
+4. O health check é `/health`. Confirma que responde com JSON contendo `ok: true`.
+5. Após o deploy, abre o URL público atribuído pelo Render.
+
+### Variáveis de ambiente
+- `NODE_ENV=production`: ativa o ambiente de produção.
+- `NODE_VERSION=22.14.0`: versão de Node usada pelo blueprint.
+- `PORT`: atribuída automaticamente pelo Render; localmente usa 3001.
+- `CLIENT_ORIGIN`: opcional, lista de origens permitidas separadas por vírgulas. Não é necessária no deploy de origem única.
+
+Não coloques segredos no repositório. O ficheiro `.env` é ignorado pelo Git; usa o painel Environment do Render para variáveis privadas.
 
 ## Controlos
 - PC: WASD mover, Espaço saltar, rato olhar/atacar, Q trocar arma, R atacar, V alternar câmara, E interagir, B construir, F conduzir.
@@ -50,11 +77,13 @@ O Vite apresenta o endereço do cliente (por omissão `http://localhost:5173`). 
 - Reconexão automática com recuperação da sessão durante 45 segundos.
 - Limites de resolução, antialiasing e sombras reduzidos automaticamente em dispositivos móveis.
 
-## Dependências
-Não foram adicionadas dependências na Fase 4. O projeto continua a usar Three.js, Vite, Express, Socket.IO e socket.io-client.
+## Fase 5 — Preparação de produção
+- Scripts separados para desenvolvimento, build, verificação e arranque de produção.
+- Express serve o cliente compilado e Socket.IO na mesma origem.
+- Blueprint Render com build, start e health check.
+- Modelo de variáveis de ambiente e exclusão de ficheiros locais/sensíveis do Git.
 
-## Limites atuais da persistência
-O estado das salas é mantido em memória no processo Node.js. As salas, inventários, construções e progresso são perdidos se o servidor for reiniciado ou terminado; ainda não existe base de dados nem persistência entre reinícios.
+## Limites e validação
+O estado das salas continua em memória no processo Node.js. As salas, inventários, construções e progresso perdem-se se o servidor reiniciar; ainda não existe base de dados nem persistência entre reinícios.
 
-## Estado de validação
-Os ficheiros JavaScript alterados foram verificados quanto à sintaxe. A instalação npm, o build Vite e os testes reais com vários browsers/dispositivos ainda precisam de ser executados no ambiente de desenvolvimento.
+A configuração de produção foi preparada no repositório, mas o deploy externo depende de ligar o GitHub ao Render. Não foi possível executar `npm install`, o build Vite nem testes reais de browser/telemóvel neste ambiente; executa `npm run check` e `npm run build` antes de considerar a publicação validada.
