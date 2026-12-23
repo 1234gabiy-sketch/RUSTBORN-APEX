@@ -3,6 +3,7 @@ export class InputController {
     this.game = game;
     this.moveX = 0; this.moveY = 0;
     this.enabled = false;
+    this.touchBound = false;
     this.pointer = null;
     this.bind();
   }
@@ -23,11 +24,13 @@ export class InputController {
   enable() { this.enabled = true; this.setupTouch(); }
   disable() { this.enabled = false; this.moveX = 0; this.moveY = 0; this.game.keys.clear(); }
   setupTouch() {
+    if (this.touchBound) return;
     const joystick = document.querySelector('#joystick');
     const knob = document.querySelector('#stick-knob');
     const look = document.querySelector('#look-zone');
     const jump = document.querySelector('#jump-button');
     if (!joystick || !knob || !look || !jump) return;
+    this.touchBound = true;
     let stickId = null, lookId = null, lastX = 0, lastY = 0;
     const moveStick = (e) => {
       const r = joystick.getBoundingClientRect();
