@@ -77,10 +77,12 @@ export class Interface {
       localStorage.setItem('ra-settings', JSON.stringify(this.settings)); this.onSettings(this.settings); this.toast('CONFIGURAÇÕES GUARDADAS');
     }
     if (action === 'create-room') {
+      this.disconnectBrowserSocket();
       this.show('game-hud');
       this.onStart({ mode: 'multi', name: this.name(), difficulty: this.root.querySelector('#difficulty').value, pvp: this.root.querySelector('#pvp').checked });
     }
     if (action === 'join-room') {
+      this.disconnectBrowserSocket();
       const code = this.root.querySelector('#room-code').value.trim().toUpperCase();
       if (code.length !== 6) return this.toast('INTRODUZ UM CÓDIGO DE 6 CARACTERES');
       this.show('game-hud'); this.onStart({ mode: 'multi', roomCode: code, name: this.name() });
