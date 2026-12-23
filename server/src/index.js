@@ -59,7 +59,7 @@ function publicRoom(room) {
   };
 }
 function roomList() {
-  return [...rooms.values()].filter((r) => [...r.players.values()].filter((p) => p.connected).length < 10).map(publicRoom);
+  return [...rooms.values()].filter((r) => r.players.size < 10).map(publicRoom);
 }
 function roomSnapshot(room) {
   return {
@@ -102,8 +102,7 @@ function attachPlayer(socket, room, player) {
 }
 
 function joinRoom(socket, room, requestedName) {
-  const connectedCount = [...room.players.values()].filter((p) => p.connected).length;
-  if (connectedCount >= 10) return null;
+  if (room.players.size >= 10) return null;
   const used = new Set([...room.players.values()].map((p) => p.loadoutIndex));
   let loadoutIndex = 0;
   while (used.has(loadoutIndex) && loadoutIndex < 10) loadoutIndex++;
@@ -169,6 +168,7 @@ io.on('connection', (socket) => {
     const position = cleanPosition(state.position);
     if (position) { const now=Date.now(), elapsed=Math.max(.05,Math.min(.5,(now-(player.lastMoveAt||now-100))/1000)); const maxStep=(player.vehicleId?16:12)*elapsed+1.5; if(distance(player.position,position)<=maxStep){player.position=position;player.lastMoveAt=now;} }
     if (Number.isFinite(state.rotation)) player.rotation = Math.max(-Math.PI * 8, Math.min(Math.PI * 8, state.rotation));
+    if (Number.isInteger(state.loadoutIndex)) player.loadoutIndex = Math.max(0, Math.min(9, state.loadoutIndex));
     socket.to(room.code).emit('player:moved', publicPlayer(player));
   });
 
@@ -268,6 +268,7 @@ io.on('connection', (socket) => {
     const target = room?.players.get(String(payload.targetId || ''));
     if (!room?.pvp || !attacker || !target || target.id === attacker.id || !target.connected) return;
     const weapon = Math.max(0, Math.min(9, Number(payload.weapon) || 0));
+    if (weapon !== attacker.loadoutIndex) return;
     const now = Date.now();
     if (now - attacker.lastAttackAt < WEAPON_COOLDOWN[weapon]) return;
     attacker.lastAttackAt = now;
@@ -326,6 +327,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.roomCode), player = room?.players.get(socket.data.playerId);
     if (!room || !player || !payload.targetId) return;
     const now = Date.now(), weapon = Math.max(0, Math.min(9, Number(payload.weapon) || 0));
+    if (weapon !== player.loadoutIndex) return;
     if (now - player.lastWorldAttackAt < WEAPON_COOLDOWN[weapon]) return;
     const target = room.combat.enemies.find((e) => e.id === payload.targetId)
       || (room.combat.boss?.id === payload.targetId ? room.combat.boss : null);
