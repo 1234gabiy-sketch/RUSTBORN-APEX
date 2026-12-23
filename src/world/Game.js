@@ -197,19 +197,29 @@ export class Game {
     if (!this.running || this.attackCooldown>0) return;
     const weapon=LOADOUTS[this.loadoutIndex];this.attackCooldown=weapon.cooldown;
     const origin=this.camera.position.clone(), direction=new THREE.Vector3(0,0,-1).applyQuaternion(this.camera.quaternion);
-    const targets=[...this.enemies,...(this.boss?[this.boss]:[])];
-    if (weapon.kind==='melee') {
-      const target=targets.map(o=>({o,d:o.position.distanceTo(this.player.position)})).filter(v=>v.d<=weapon.range).sort((a,b)=>a.d-b.d)[0]?.o;
-      if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.damageTarget(target,weapon.damage);}
-      else this.toast(weapon.style);
-    } else {
+    const remote=[...this.remotePlayers.entries()].map(([id,mesh])=>({id,mesh}));
+    let pvpTarget=null;
+    if(this.pvp&&this.socket?.connected&&remote.length){
       this.combatRaycaster ||= new THREE.Raycaster();
       this.combatRaycaster.set(origin,direction);this.combatRaycaster.far=weapon.range;
-      const hit=this.combatRaycaster.intersectObjects(targets,true)[0];
-      if(hit){let target=hit.object;while(target.parent&&!['enemy','boss'].includes(target.userData.kind))target=target.parent;this.damageTarget(target,weapon.damage);}
-      else this.toast(weapon.kind==='flame'?'JATO TÉRMICO':'DISPARO');
+      const hit=this.combatRaycaster.intersectObjects(remote.map(v=>v.mesh),true)[0];
+      if(hit){let root=hit.object;while(root.parent&&!root.userData.playerId)root=root.parent;pvpTarget=root.userData.playerId||null;}
     }
-    if (this.socket?.connected) this.socket.emit('combat:attack',{targetId:null,weapon:this.loadoutIndex});
+    if(pvpTarget){this.socket.emit('combat:attack',{targetId:pvpTarget,weapon:this.loadoutIndex});this.toast('ATAQUE PVP · '+weapon.name);}
+    else {
+      const targets=[...this.enemies,...(this.boss?[this.boss]:[])];
+      if (weapon.kind==='melee') {
+        const target=targets.map(o=>({o,d:o.position.distanceTo(this.player.position)})).filter(v=>v.d<=weapon.range).sort((a,b)=>a.d-b.d)[0]?.o;
+        if (target){const to=target.position.clone().sub(origin).normalize();if(to.dot(direction)>.15)this.damageTarget(target,weapon.damage);else this.toast(weapon.style);}
+        else this.toast(weapon.style);
+      } else {
+        this.combatRaycaster ||= new THREE.Raycaster();
+        this.combatRaycaster.set(origin,direction);this.combatRaycaster.far=weapon.range;
+        const hit=this.combatRaycaster.intersectObjects(targets,true)[0];
+        if(hit){let target=hit.object;while(target.parent&&!['enemy','boss'].includes(target.userData.kind))target=target.parent;this.damageTarget(target,weapon.damage);}
+        else this.toast(weapon.kind==='flame'?'JATO TÉRMICO':'DISPARO');
+      }
+    }
     this.emitHUD();
   }
   updateCombat(dt) {
@@ -380,6 +390,8 @@ export class Game {
     this.socket.on('connect',()=>{const event=options.roomCode?'room:join':'room:create';const payload={code:options.roomCode,name:options.name||'PILOTO',difficulty:options.difficulty,pvp:options.pvp};this.socket.emit(event,payload,(r)=>{if(!r?.ok){this.onStatus?.(r?.error||'ERRO DE LIGAÇÃO');return;}this.roomCode=r.room.code;this.onStatus?.('SALA '+this.roomCode+' · '+r.room.difficulty.toUpperCase());});});
     this.socket.on('room:joined',(room)=>{this.selfId=room.selfId;this.pvp=Boolean(room.pvp);this.difficulty=room.difficulty||this.difficulty;const me=room.players.find(p=>p.id===room.selfId);this.setLoadout(me?.loadoutIndex||0,false);this.syncRemotePlayers(room.players);this.onPlayers?.(room.players);});
     this.socket.on('player:joined',(p)=>this.addRemotePlayer(p));
+    this.socket.on('player:damaged',(p)=>{this.health=p.health;this.toast('ATINGIDO POR '+p.attacker+' · -'+p.damage);this.emitHUD();});
+    this.socket.on('player:respawn',()=>{this.health=this.upgrades.vida;this.player.position.set(0,0,7);this.toast('RECONSTRUÇÃO PVP · REGRESSO À ARENA');this.emitHUD();});
     this.socket.on('player:moved',(p)=>{const r=this.remotePlayers.get(p.id);if(r){r.position.set(p.position.x,0,p.position.z);r.rotation.y=p.rotation;}});
     this.socket.on('player:left',({id})=>{const r=this.remotePlayers.get(id);if(r){this.scene.remove(r);this.remotePlayers.delete(id);}});
     this.socket.on('disconnect',()=>this.onStatus?.('LIGAÇÃO PERDIDA · A TENTAR RECUPERAR'));
