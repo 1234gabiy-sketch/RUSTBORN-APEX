@@ -28,7 +28,7 @@ Abre o endereço mostrado pelo Vite (por omissão http://localhost:5173). O serv
 - Zonas ambientais, recursos de ferro/cobre/sucata/cristal e robôs neutros.
 - Mineração, construção de paredes/pisos/portas/janelas e mobília funcional.
 - Upgrades de vida, blindagem, velocidade e arsenal partilhado.
-- Moto e buggy condu zíveis.
+- Moto e buggy conduzíveis.
 
 ## Fase 3 — Arsenal e combate
 - Dez loadouts atribuídos por ordem de entrada: Facão/Vermelho, Martelo Pesado/Azul, Pistola/Verde, Tridente/Amarelo, Sabre de Luz/Roxo, Espada Longa/Laranja, Katana/Branco, Mão de Titânio/Cinza, Motosserra/Preto e Lança-chamas/Ciano.
