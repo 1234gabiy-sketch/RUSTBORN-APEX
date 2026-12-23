@@ -59,6 +59,30 @@ io.on('connection', (socket) => {
     io.emit('rooms:list', roomList());
   });
 
+  socket.on('combat:attack', (payload = {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    const attacker = room?.players.get(socket.id);
+    const target = room?.players.get(String(payload.targetId || ''));
+    if (!room?.pvp || !attacker || !target || target.id === attacker.id) return;
+    const weapon = Math.max(0, Math.min(9, Number(payload.weapon) || 0));
+    const damage = [24,30,18,27,21,28,20,16,32,26][weapon];
+    const cooldown = [600,750,450,675,525,700,500,400,800,650][weapon];
+    const now = Date.now();
+    if (now - (attacker.lastAttackAt || 0) < cooldown) return;
+    attacker.lastAttackAt = now;
+    const dx = attacker.position.x - target.position.x, dz = attacker.position.z - target.position.z;
+    const distance = Math.hypot(dx,dz), range = weapon === 2 ? 34 : weapon === 9 ? 8 : weapon === 3 ? 4.2 : 4;
+    if (distance > range) return;
+    target.health = Math.max(0, (target.health ?? 100) - damage);
+    io.to(target.id).emit('player:damaged', { health: target.health, damage, attacker: attacker.name });
+    io.to(room.code).emit('player:health', { id: target.id, health: target.health });
+    if (target.health <= 0) {
+      target.health = 100;
+      target.position = { x: 0, y: 1.7, z: 7 };
+      io.to(target.id).emit('player:respawn');
+    }
+  });
+
   socket.on('player:update', (state = {}) => {
     const room = rooms.get(socket.data.roomCode);
     const player = room?.players.get(socket.id);
