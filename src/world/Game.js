@@ -479,7 +479,7 @@ export class Game {
     if(this.inVehicle){
       const vehicle=this.inVehicle;
       if(this.mode==='multi'&&this.socket?.connected)this.socket.emit('world:vehicle:exit');
-      vehicle.userData.occupied=false;this.player.position.copy(vehicle.position).add(new THREE.Vector3(2,0,0));this.inVehicle=null;this.toast('SAÍSTE DO VEÍCULO');this.emitHUD();return;
+      vehicle.userData.occupied=false;vehicle.userData.speed=0;this.player.position.copy(vehicle.position).add(new THREE.Vector3(2,0,0));this.inVehicle=null;this.toast('SAÍSTE DO VEÍCULO');this.emitHUD();return;
     }
     const vehicle=target||this.vehicles.map(v=>({v,d:v.position.distanceTo(this.player.position)})).filter(x=>x.d<4).sort((a,b)=>a.d-b.d)[0]?.v;
     if(!vehicle)return this.toast('APROXIMA-TE DE UMA MOTO OU BUGGY');
@@ -547,7 +547,7 @@ export class Game {
     this.socket.on('world:vehicle:moved',(data)=>{const v=this.vehicles.find(x=>x.userData.id===data.vehicleId);if(v&&data.playerId!==this.selfId){v.userData.targetPosition=new THREE.Vector3(data.position.x,data.position.y,data.position.z);v.userData.targetRotation=data.rotation;}});
     this.socket.on('combat:world:snapshot',(snapshot)=>this.applyCombatSnapshot(snapshot));
     this.socket.on('combat:world:impact',(impact)=>{const target=[...this.enemies,...(this.boss?[this.boss]:[])].find(e=>e.userData.netId===impact.targetId);if(target)this.damageEffects?.apply(target,impact.weapon);});
-    this.socket.on('player:impact',(impact)=>{const target=this.remotePlayers.get(impact.targetId);if(target)this.damageEffects?.apply(target,impact.weapon);});
+    this.socket.on('player:impact',(impact)=>{const target=impact.targetId===this.selfId?this.player:this.remotePlayers.get(impact.targetId);if(target)this.damageEffects?.apply(target,impact.weapon);});
     this.socket.on('player:joined',(p)=>{if(p.id!==this.selfId)this.addRemotePlayer(p);});
     this.socket.on('player:damaged',(p)=>{this.health=p.health;this.toast('ATINGIDO POR '+p.attacker+' · -'+p.damage);this.emitHUD();});
     this.socket.on('player:respawn',(p={})=>{this.health=p.health||this.upgrades.vida;this.player.position.set(p.position?.x||0,0,p.position?.z||7);this.inVehicle=null;this.toast('RECONSTRUÇÃO PVP · REGRESSO À ARENA');this.emitHUD();});
@@ -603,7 +603,7 @@ export class Game {
   look(dx,dy){const s=Number(this.settings.sensitivity)||1;this.yaw-=dx*.002*s;this.pitch=clamp(this.pitch-dy*.002*s,-1.35,1.35);}
   jump(){if(this.grounded&&!this.inVehicle){this.velocityY=7.2;this.grounded=false;}}
   toast(message){this.onToast?.(message);}
-  emitHUD(){const w=LOADOUTS[this.loadoutIndex];this.onHUD?.({resources:{...this.resources},storage:{...this.storage},upgrades:{...this.upgrades},buildMode:this.buildMode,buildType:this.buildType,vehicle:this.inVehicle?.userData.kind||null,health:this.health,weapon:w.name,weaponStyle:w.style,weaponColor:'#'+w.color.toString(16).padStart(6,'0'),boss:this.boss?{name:this.boss.userData.name,hp:this.boss.userData.hp,maxHp:this.boss.userData.maxHp}:null,kills:this.kills,wave:this.wave,endless:this.endless});}
+  emitHUD(){const w=LOADOUTS[this.loadoutIndex];this.onHUD?.({resources:{...this.resources},storage:{...this.storage},upgrades:{...this.upgrades},buildMode:this.buildMode,buildType:this.buildType,vehicle:this.inVehicle?.userData.kind||null,vehicleSpeed:this.inVehicle?Math.round(Math.abs(this.inVehicle.userData.speed||0)*3.6):0,health:this.health,weapon:w.name,weaponStyle:w.style,weaponColor:'#'+w.color.toString(16).padStart(6,'0'),boss:this.boss?{name:this.boss.userData.name,hp:this.boss.userData.hp,maxHp:this.boss.userData.maxHp}:null,kills:this.kills,wave:this.wave,endless:this.endless});}
 
   update(dt){
     if(!this.running)return;
@@ -637,6 +637,7 @@ export class Game {
       }
       for (const wheel of data.wheels || []) wheel.mesh.rotation.x += data.speed * dt / wheel.radius;
       for (const pivot of data.frontWheels || []) pivot.rotation.y = steering * .42;
+      this.vehicleHudClock=(this.vehicleHudClock||0)+dt;if(this.vehicleHudClock>.1){this.vehicleHudClock=0;this.emitHUD();}
     }else{
       move.multiplyScalar((7.5*this.upgrades.velocidade)*dt);this.player.position.add(move);
       this.velocityY-=19*dt;this.player.position.y+=this.velocityY*dt;if(this.player.position.y<=0){this.player.position.y=0;this.velocityY=0;this.grounded=true;}
