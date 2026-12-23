@@ -474,13 +474,16 @@ export class Game {
     this.syncRemotePlayers(state.players||[]);if(state.combat)this.applyCombatSnapshot(state.combat);
   }
   applyCombatSnapshot(snapshot={}){
+    const previousBossIndex=this.bossIndex,previousKills=this.kills;
     this.kills=snapshot.kills||0;this.wave=snapshot.wave||1;this.endless=Boolean(snapshot.endless);this.bossIndex=snapshot.bossIndex||0;
     const incoming=Array.isArray(snapshot.enemies)?snapshot.enemies:[],ids=new Set(incoming.map(e=>e.id));
     for(const enemy of [...this.enemies])if(!ids.has(enemy.userData.netId)){this.scene.remove(enemy);this.enemies=this.enemies.filter(e=>e!==enemy);}
     for(const data of incoming){let enemy=this.enemies.find(e=>e.userData.netId===data.id);if(!enemy){this.spawnEnemy(this.nextEnemyId||0);enemy=this.enemies[this.enemies.length-1];enemy.userData.netId=data.id;}enemy.position.set(data.position.x,0,data.position.z);enemy.userData.hp=data.hp;enemy.userData.maxHp=data.maxHp;enemy.userData.heavy=data.heavy;}
     if(snapshot.boss){if(!this.boss){this.bossIndex=snapshot.boss.index;this.spawnBoss();}if(this.boss){this.boss.userData.netId=snapshot.boss.id;this.boss.userData.name=snapshot.boss.name;this.boss.position.set(snapshot.boss.position.x,0,snapshot.boss.position.z);this.boss.userData.hp=snapshot.boss.hp;this.boss.userData.maxHp=snapshot.boss.maxHp;}}
     else if(this.boss){this.scene.remove(this.boss);this.boss=null;}
-    if(this.isRoomHost&&!this.boss&&this.bossIndex<5&&this.kills>=this.bossIndex*7+5)this.spawnBoss();
+    if(this.isRoomHost&&!this.boss&&this.bossIndex>previousBossIndex&&this.bossIndex<5)this.spawnBoss();
+    else if(this.isRoomHost&&!this.boss&&this.bossIndex<5&&this.kills>=this.bossIndex*7+5)this.spawnBoss();
+    else if(this.isRoomHost&&!this.boss&&!this.endless&&this.kills>previousKills&&this.enemies.length<5){for(let i=0;i<3;i++)this.spawnEnemy(this.kills+i);}
     this.emitHUD();
   }
   syncRemotePlayers(players=[]){
@@ -524,6 +527,7 @@ export class Game {
     if(this.weaponSwing>0){this.weaponSwing=Math.max(0,this.weaponSwing-dt);const progress=1-this.weaponSwing/.24;this.weaponModel.rotation.x=-Math.sin(progress*Math.PI)*.72;this.weaponModel.position.z=-Math.sin(progress*Math.PI)*.12;}else{this.weaponModel.rotation.x=0;this.weaponModel.position.z=0;}
     this.beacon.rotation.y+=dt*.7;
     for(const bot of this.npcs){const t=performance.now()*.00025+bot.userData.phase;bot.position.x=bot.userData.origin.x+Math.sin(t)*2.5;bot.position.z=bot.userData.origin.z+Math.cos(t*.8)*2.5;bot.rotation.y=Math.sin(t)*.5;}
+    for(const mesh of this.remotePlayers.values()){if(mesh.userData.targetPosition){mesh.position.lerp(mesh.userData.targetPosition,Math.min(1,dt*12));mesh.rotation.y+=(mesh.userData.targetRotation-mesh.rotation.y)*Math.min(1,dt*12);}}
     if(this.socket?.connected){this.networkTick=(this.networkTick||0)+dt;if(this.networkTick>.05){this.networkTick=0;this.socket.emit('player:update',{position:this.player.position,rotation:this.yaw,weaponLevel:this.upgrades.arma,health:this.health,loadoutIndex:this.loadoutIndex});if(this.inVehicle)this.socket.emit('world:vehicle:update',{vehicleId:this.inVehicle.userData.id,position:this.inVehicle.position,rotation:this.inVehicle.rotation.y});}if(this.isRoomHost){this.networkSnapshotClock+=dt;if(this.networkSnapshotClock>.12){this.networkSnapshotClock=0;this.socket.emit('combat:world:snapshot',{enemies:this.enemies.filter(e=>e.parent).map(e=>({id:e.userData.netId,position:e.position,hp:e.userData.hp,maxHp:e.userData.maxHp,heavy:e.userData.heavy,speed:e.userData.speed})),boss:this.boss?{id:this.boss.userData.netId,name:this.boss.userData.name,index:this.boss.userData.index,position:this.boss.position,hp:this.boss.userData.hp,maxHp:this.boss.userData.maxHp}:null,bossIndex:this.bossIndex,kills:this.kills,wave:this.wave,endless:this.endless});}}
   }
   animate=()=>{requestAnimationFrame(this.animate);const dt=Math.min(this.clock.getDelta(),.05);this.update(dt);this.renderer.render(this.scene,this.camera);};
