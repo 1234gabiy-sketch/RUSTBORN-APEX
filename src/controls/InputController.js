@@ -19,9 +19,8 @@ export class InputController {
     this.game.canvas.addEventListener('click', () => {
       if (this.enabled && !this.game.isMobile() && document.pointerLockElement !== this.game.canvas) this.game.canvas.requestPointerLock?.();
     });
-    this.setupTouch();
   }
-  enable() { this.enabled = true; }
+  enable() { this.enabled = true; this.setupTouch(); }
   disable() { this.enabled = false; this.moveX = 0; this.moveY = 0; this.game.keys.clear(); }
   setupTouch() {
     const joystick = document.querySelector('#joystick');
