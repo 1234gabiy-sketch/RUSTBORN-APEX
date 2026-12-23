@@ -65,7 +65,7 @@ io.on('connection', (socket) => {
     const target = room?.players.get(String(payload.targetId || ''));
     if (!room?.pvp || !attacker || !target || target.id === attacker.id) return;
     const weapon = Math.max(0, Math.min(9, Number(payload.weapon) || 0));
-    const damage = [24,30,18,27,21,28,20,16,32,26][weapon];
+    const damage = [24,30,18,27,21,28,20,16,32,26][weapon] * Math.max(1, Math.min(20, attacker.weaponLevel || 1));
     const cooldown = [600,750,450,675,525,700,500,400,800,650][weapon];
     const now = Date.now();
     if (now - (attacker.lastAttackAt || 0) < cooldown) return;
@@ -91,6 +91,7 @@ io.on('connection', (socket) => {
       player.position = { x: state.position.x, y: state.position.y, z: state.position.z };
     }
     if (Number.isFinite(state.rotation)) player.rotation = state.rotation;
+    if (Number.isFinite(state.weaponLevel)) player.weaponLevel = Math.max(1, Math.min(20, state.weaponLevel));
     socket.to(room.code).emit('player:moved', { id: socket.id, position: player.position, rotation: player.rotation });
   });
 
@@ -109,7 +110,7 @@ function joinRoom(socket, room, requestedName) {
   const name = String(requestedName ?? 'PILOTO').trim().slice(0, 18) || 'PILOTO';
   const used = new Set([...room.players.values()].map((p) => p.loadoutIndex));
   let loadoutIndex = 0; while (used.has(loadoutIndex) && loadoutIndex < 10) loadoutIndex++;
-  const player = { id: socket.id, name, position: { x: 0, y: 1.7, z: 7 }, rotation: 0, loadoutIndex, health: 100, lastAttackAt: 0 };
+  const player = { id: socket.id, name, position: { x: 0, y: 1.7, z: 7 }, rotation: 0, loadoutIndex, weaponLevel: 1, health: 100, lastAttackAt: 0 };
   room.players.set(socket.id, player);
   socket.data.roomCode = room.code;
   socket.join(room.code);
