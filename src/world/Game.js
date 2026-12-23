@@ -31,6 +31,9 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 320);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.isMobile(), powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.isMobile() ? 1.25 : 1.6));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.shadowMap.enabled = !this.isMobile();
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -165,8 +168,11 @@ export class Game {
     body.position.y=1.05; body.castShadow=true; group.add(body);
     const head = new THREE.Mesh(new THREE.SphereGeometry(heavy?.38:.28,12,10),this.enemyMaterials.hostile); head.position.y=1.82; group.add(head);
     const eyes = new THREE.Mesh(new THREE.BoxGeometry(.34,.08,.08),this.enemyMaterials.glow); eyes.position.set(0,1.84,-.27); group.add(eyes);
+    const armGeo = new THREE.BoxGeometry(.18,.68,.2), legGeo = new THREE.BoxGeometry(.22,.72,.24);
+    const arms = [-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*(heavy?.62:.43),1.25,0);const arm=new THREE.Mesh(armGeo,this.enemyMaterials.hostile);arm.position.y=-.28;arm.castShadow=true;pivot.add(arm);group.add(pivot);return pivot;});
+    const legs = [-1,1].map(side=>{const pivot=new THREE.Group();pivot.position.set(side*.2,.68,0);const leg=new THREE.Mesh(legGeo,this.enemyMaterials.body);leg.position.y=-.28;leg.castShadow=true;pivot.add(leg);group.add(pivot);return pivot;});
     group.position.set(this.player.position.x + Math.sin(seed*8+this.kills)*18,0,this.player.position.z - 22 - (seed%4)*5);
-    group.userData={kind:'enemy',netId:'enemy-'+(this.nextEnemyId=(this.nextEnemyId||0)+1),hp:(heavy?95:55)* (DIFFICULTY_SCALE[this.difficulty]||1),maxHp:(heavy?95:55)*(DIFFICULTY_SCALE[this.difficulty]||1),damage:(heavy?15:9)*(DIFFICULTY_SCALE[this.difficulty]||1),speed:heavy?2.1:3.1,attack:0,heavy};
+    group.userData={kind:'enemy',netId:'enemy-'+(this.nextEnemyId=(this.nextEnemyId||0)+1),hp:(heavy?95:55)* (DIFFICULTY_SCALE[this.difficulty]||1),maxHp:(heavy?95:55)*(DIFFICULTY_SCALE[this.difficulty]||1),damage:(heavy?15:9)*(DIFFICULTY_SCALE[this.difficulty]||1),speed:heavy?2.1:3.1,attack:0,heavy,animationParts:{body,head,arms,legs,phase:seed*.7}};
     this.scene.add(group);this.enemies.push(group);
   }
   spawnBoss() {
@@ -602,6 +608,10 @@ export class Game {
   update(dt){
     if(!this.running)return;
     this.damageEffects?.update(dt);
+    for(const enemy of [...this.enemies,...(this.boss?[this.boss]:[])]){
+      const parts=enemy.userData.animationParts;
+      if(parts){parts.phase+=dt*(enemy.userData.kind==='boss'?1.5:3.2);const swing=Math.sin(parts.phase);if(parts.body)parts.body.rotation.z=swing*.035;if(parts.head)parts.head.rotation.y=swing*.12;for(let i=0;i<(parts.arms||[]).length;i++)parts.arms[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.42;for(let i=0;i<(parts.legs||[]).length;i++)parts.legs[i].rotation.x=Math.sin(parts.phase+i*Math.PI)*.34;}
+    }
     const forward=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
     const move=new THREE.Vector3();if(this.keys.has('KeyW')||this.input.moveY<-.15)move.add(forward);if(this.keys.has('KeyS')||this.input.moveY>.15)move.sub(forward);if(this.keys.has('KeyD')||this.input.moveX>.15)move.add(right);if(this.keys.has('KeyA')||this.input.moveX<-.15)move.sub(right);
     if(move.lengthSq())move.normalize();
