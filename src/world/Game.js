@@ -37,7 +37,7 @@ export class Game {
     this.keys = new Set();
     this.yaw = 0; this.pitch = 0; this.velocityY = 0; this.grounded = true;
     this.running = false; this.mode = 'solo'; this.thirdPerson = false;
-    this.remotePlayers = new Map(); this.resources = { ferro: 12, cobre: 5, sucata: 14, cristal: 2 };
+    this.remotePlayers = new Map(); this.remoteTargets = new Map(); this.hostId = null; this.isRoomHost = false; this.networkSessionToken = null; this.networkSnapshotClock = 0; this.resources = { ferro: 12, cobre: 5, sucata: 14, cristal: 2 };
     this.storage = { ferro: 0, cobre: 0, sucata: 0, cristal: 0 };
     this.upgrades = { vida: 100, blindagem: 0, velocidade: 1, energia: 100, arma: 1 };
     this.health = 100; this.buildType = 'wall'; this.buildMode = false; this.inVehicle = null;
@@ -164,7 +164,7 @@ export class Game {
     const head = new THREE.Mesh(new THREE.SphereGeometry(heavy?.38:.28,12,10),this.enemyMaterials.hostile); head.position.y=1.82; group.add(head);
     const eyes = new THREE.Mesh(new THREE.BoxGeometry(.34,.08,.08),this.enemyMaterials.glow); eyes.position.set(0,1.84,-.27); group.add(eyes);
     group.position.set(this.player.position.x + Math.sin(seed*8+this.kills)*18,0,this.player.position.z - 22 - (seed%4)*5);
-    group.userData={kind:'enemy',hp:(heavy?95:55)* (DIFFICULTY_SCALE[this.difficulty]||1),maxHp:(heavy?95:55)*(DIFFICULTY_SCALE[this.difficulty]||1),damage:(heavy?15:9)*(DIFFICULTY_SCALE[this.difficulty]||1),speed:heavy?2.1:3.1,attack:0,heavy};
+    group.userData={kind:'enemy',netId:'enemy-'+(this.nextEnemyId=(this.nextEnemyId||0)+1),hp:(heavy?95:55)* (DIFFICULTY_SCALE[this.difficulty]||1),maxHp:(heavy?95:55)*(DIFFICULTY_SCALE[this.difficulty]||1),damage:(heavy?15:9)*(DIFFICULTY_SCALE[this.difficulty]||1),speed:heavy?2.1:3.1,attack:0,heavy};
     this.scene.add(group);this.enemies.push(group);
   }
   spawnBoss() {
@@ -187,7 +187,7 @@ export class Game {
       const ring=new THREE.Mesh(new THREE.TorusGeometry(2.7,.16,10,40),new THREE.MeshStandardMaterial({color:0xa66be8,metalness:.6,emissive:0x5b1b8c,emissiveIntensity:1.6}));ring.position.y=3.5;ring.rotation.x=Math.PI/2;group.add(ring);
       for(let i=0;i<5;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.22,1.25,8),this.enemyMaterials.glow);spike.position.set((i-2)*.55,5.25,-.1);group.add(spike);}
     }
-    group.position.copy(this.player.position).add(new THREE.Vector3(0,0,-13));group.userData={kind:'boss',name,index,hp:(900+index*450)*scale,maxHp:(900+index*450)*scale,damage:(22+index*5)*scale,speed:1.45+index*.12,attack:0};
+    group.position.copy(this.player.position).add(new THREE.Vector3(0,0,-13));group.userData={kind:'boss',netId:'boss-'+index,name,index,hp:(900+index*450)*scale,maxHp:(900+index*450)*scale,damage:(22+index*5)*scale,speed:1.45+index*.12,attack:0};
     this.scene.add(group);this.boss=group;this.toast('ALERTA DE BOSS · '+name);this.emitHUD();
   }
   damageTarget(target, amount) {
@@ -268,13 +268,13 @@ export class Game {
       const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(type==='cristal'?1.05:1.2,0),new THREE.MeshStandardMaterial({color,metalness:.35,roughness:.7,emissive:type==='cristal'?0x0b5550:0x000000,emissiveIntensity:.6}));
       rock.position.y=.85;rock.scale.set(1,1.25,.9);rock.castShadow=true;group.add(rock);
       const marker=new THREE.Mesh(new THREE.TorusGeometry(1.35,.045,6,24),new THREE.MeshBasicMaterial({color}));marker.rotation.x=Math.PI/2;marker.position.y=.08;group.add(marker);
-      group.userData={kind:'node',type,hp:3};this.scene.add(group);this.nodes.push(group);
+      group.userData={kind:'node',type,hp:3,id:'node-'+type+'-'+x+'-'+z};this.scene.add(group);this.nodes.push(group);
     }
     // Peças soltas de sucata recolhíveis sem mineração.
     for(let i=0;i<16;i++){
       const x=Math.sin(i*12.7)*65,z=Math.cos(i*8.3)*65;
       const scrap=new THREE.Mesh(new THREE.BoxGeometry(.55,.28,.8),new THREE.MeshStandardMaterial({color:0x9a593a,metalness:.6,roughness:.6}));
-      scrap.position.set(x,.22,z);scrap.rotation.y=i; scrap.castShadow=true;scrap.userData={kind:'pickup',type:'sucata',amount:2};this.scene.add(scrap);this.nodes.push(scrap);
+      scrap.position.set(x,.22,z);scrap.rotation.y=i; scrap.castShadow=true;scrap.userData={kind:'pickup',type:'sucata',amount:2,id:'pickup-'+i};this.scene.add(scrap);this.nodes.push(scrap);
     }
   }
 
@@ -302,7 +302,7 @@ export class Game {
       const wheelGeo=new THREE.CylinderGeometry(kind==='buggy'?.48:.35,kind==='buggy'?.48:.35,.28,12);const wheelMat=new THREE.MeshStandardMaterial({color:0x171b1c,roughness:.9});
       const positions=kind==='buggy'?[[-1.15,.48,-1],[1.15,.48,-1],[-1.15,.48,1],[1.15,.48,1]]:[[ -.55,.42,-.8],[.55,.42,-.8],[0,.42,1]];
       for(const [wx,wy,wz] of positions){const w=new THREE.Mesh(wheelGeo,wheelMat);w.rotation.z=Math.PI/2;w.position.set(wx,wy,wz);group.add(w);}
-      group.position.set(x,0,z);group.userData={kind,speed:0,occupied:false,origin:new THREE.Vector3(x,0,z)};this.scene.add(group);this.vehicles.push(group);
+      group.position.set(x,0,z);group.userData={id:kind==='moto'?'moto-0':'buggy-1',kind,speed:0,occupied:false,origin:new THREE.Vector3(x,0,z)};this.scene.add(group);this.vehicles.push(group);
     };
     make('moto',-7,13,0xc16a3d);make('buggy',9,15,0x64746c);
   }
